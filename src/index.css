@@ -28,6 +28,7 @@ html, body, #root {
 
 html {
   background: #f4f0f4;
+  font-size: var(--app-font-size, 16px);
 }
 
 body {
@@ -111,5 +112,51 @@ svg {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.app-shell {
+  transition: background-color 350ms ease, color 250ms ease;
+}
+
+.app-shell[data-appearance="dark"] {
+  color: #f5f2fb;
+  background-color: #191722;
+}
+
+.app-shell[data-appearance="dark"] > [aria-hidden="true"] {
+  opacity: 0.24;
+  transition: opacity 350ms ease;
+}
+
+.app-shell[data-appearance="dark"] * {
+  color: #f5f2fb;
+  transition: color 250ms ease;
+}
+
+.app-shell[data-appearance="dark"] [role="dialog"] {
+  border-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(35, 32, 48, 0.88);
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-shell[data-appearance="system"] {
+    color: #f5f2fb;
+    background-color: #191722;
+  }
+
+  .app-shell[data-appearance="system"] > [aria-hidden="true"] {
+    opacity: 0.24;
+    transition: opacity 350ms ease;
+  }
+
+  .app-shell[data-appearance="system"] * {
+    color: #f5f2fb;
+    transition: color 250ms ease;
+  }
+
+  .app-shell[data-appearance="system"] [role="dialog"] {
+    border-color: rgba(255, 255, 255, 0.2);
+    background-color: rgba(35, 32, 48, 0.88);
   }
 }
