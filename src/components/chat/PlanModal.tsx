@@ -9,6 +9,7 @@ import { PiXThin } from "react-icons/pi";
 import { GoalExtractionApiError, extractGoals } from "../../services/goalExtractionApi";
 import type { ApiChatMessage } from "../../services/lifePlanningApi";
 import type { Goal } from "../../types";
+import { exportElementAsPng } from "../../utils/exportPlanImage";
 import { GoalTimeline } from "./GoalTimeline";
 
 type Status = "idle" | "loading" | "error" | "success";
@@ -30,9 +31,11 @@ export function PlanModal({
   const prefersReducedMotion = useReducedMotion();
   const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const planContent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [goals, setGoals] = useState<Goal[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
+  const [downloadError, setDownloadError] = useState("");
 
   const load = (signal?: AbortSignal) => {
     setStatus("loading");
@@ -140,7 +143,33 @@ export function PlanModal({
               </div>
             )}
 
-            {status === "success" && <GoalTimeline goals={goals} />}
+            {status === "success" && (
+              <>
+                <div ref={planContent} className="rounded-[20px] bg-white/10 p-4">
+                  <GoalTimeline goals={goals} />
+                </div>
+                {goals.length > 0 && (
+                  <button
+                    type="button"
+                    className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
+                    onClick={() => {
+                      setDownloadError("");
+                      if (!planContent.current) return;
+                      exportElementAsPng(planContent.current, "aven-plan.png").catch(() => {
+                        setDownloadError("Couldn't save the image. Please try again.");
+                      });
+                    }}
+                  >
+                    Download plan
+                  </button>
+                )}
+                {downloadError && (
+                  <p role="alert" className="m-0 text-sm text-rose-800">
+                    {downloadError}
+                  </p>
+                )}
+              </>
+            )}
           </motion.div>
         </motion.div>
       )}

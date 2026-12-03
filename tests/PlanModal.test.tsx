@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PlanModal } from "../src/components/chat/PlanModal";
 
+jest.mock("html-to-image", () => ({ toPng: jest.fn().mockResolvedValue("data:image/png;base64,x") }));
+
 function jsonResponse(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
@@ -73,5 +75,23 @@ describe("PlanModal", () => {
     globalThis.fetch = jest.fn() as unknown as typeof fetch;
     render(<PlanModal open={false} apiMessages={apiMessages} onClose={jest.fn()} />);
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test("downloads the plan as an image when goals exist", async () => {
+    globalThis.fetch = jest.fn(async () =>
+      jsonResponse(200, { goals: [{ id: "g1", title: "Become a nurse", milestones: [] }] }),
+    ) as unknown as typeof fetch;
+    const clickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    render(<PlanModal open apiMessages={apiMessages} onClose={jest.fn()} />);
+    await flush();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download plan" }));
+    await flush();
+
+    expect(clickSpy).toHaveBeenCalled();
+    clickSpy.mockRestore();
   });
 });
