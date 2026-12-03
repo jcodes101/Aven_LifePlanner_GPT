@@ -1,7 +1,7 @@
 import { buildApiMessages, type ApiChatMessage } from "../services/lifePlanningApi";
 import type { ChatMessage } from "../types";
 
-export const WHAT_IF_MAX_OPTION_CHARS = 100;
+export const WHAT_IF_MAX_OPTION_CHARS = 300;
 
 function framingMessage(label: "A" | "B", option: string): ApiChatMessage {
   const trimmed = option.trim().slice(0, WHAT_IF_MAX_OPTION_CHARS);

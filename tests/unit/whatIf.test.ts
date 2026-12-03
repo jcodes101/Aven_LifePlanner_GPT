@@ -1,4 +1,4 @@
-import { buildWhatIfRequests } from "../../src/utils/whatIf";
+import { WHAT_IF_MAX_OPTION_CHARS, buildWhatIfRequests } from "../../src/utils/whatIf";
 import type { ChatMessage } from "../../src/types";
 
 function message(role: ChatMessage["role"], text: string): ChatMessage {
@@ -35,7 +35,10 @@ describe("buildWhatIfRequests", () => {
     const longOption = `  ${"x".repeat(400)}  `;
     const { a } = buildWhatIfRequests(history, longOption, "short");
     const sentOption = a[a.length - 1].content;
-    expect(sentOption).not.toMatch(/^\s|\s$/);
-    expect(sentOption.length).toBeLessThan(longOption.length);
+    const quoted = sentOption.match(/path A: "([\s\S]*)"\. Walk through/);
+    expect(quoted).not.toBeNull();
+    const embeddedOption = quoted![1];
+    expect(embeddedOption.length).toBe(WHAT_IF_MAX_OPTION_CHARS);
+    expect(embeddedOption).not.toMatch(/^\s|\s$/);
   });
 });
