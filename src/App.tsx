@@ -178,6 +178,8 @@ function AvenHome({
   voiceStatus,
   voiceMessage,
   onVoiceToggle,
+  deepThinkingEnabled,
+  onToggleDeepThinking,
   onRecentChats,
   onNewChat,
   onViewPlan,
@@ -203,6 +205,8 @@ function AvenHome({
   voiceStatus: VoiceStatus;
   voiceMessage: string;
   onVoiceToggle: () => void;
+  deepThinkingEnabled: boolean;
+  onToggleDeepThinking: () => void;
   onRecentChats: () => void;
   onNewChat: () => void;
   onViewPlan: () => void;
@@ -337,6 +341,8 @@ function AvenHome({
             voiceStatus={voiceStatus}
             voiceMessage={voiceMessage}
             onVoiceToggle={onVoiceToggle}
+            deepThinkingEnabled={deepThinkingEnabled}
+            onToggleDeepThinking={onToggleDeepThinking}
             sendDisabled={sendDisabled}
             error={chatError}
             notices={notices}
@@ -375,6 +381,7 @@ function App() {
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [whatIfModalOpen, setWhatIfModalOpen] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
+  const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
   const responseTimer = useRef<number | null>(null);
@@ -611,6 +618,7 @@ function App() {
   const requestLifePlanningReply = (
     conversationId: string,
     history: ChatMessage[],
+    thinkingLevel?: string,
   ) => {
     const requestId = ++requestCounter.current;
     const controller = new AbortController();
@@ -622,6 +630,7 @@ function App() {
 
     sendLifePlanningMessage(buildApiMessages(history), {
       signal: controller.signal,
+      thinkingLevel,
     })
       .then((reply) => {
         if (activeRequestId.current !== requestId) return;
@@ -683,7 +692,11 @@ function App() {
     setAttachmentError("");
 
     if (selectedMode === "lifePlanning") {
-      requestLifePlanningReply(conversationId, history);
+      requestLifePlanningReply(
+        conversationId,
+        history,
+        deepThinkingEnabled ? "high" : undefined,
+      );
       return;
     }
 
@@ -709,7 +722,11 @@ function App() {
     const lastMessage =
       activeConversation.messages[activeConversation.messages.length - 1];
     if (lastMessage?.role !== "user") return;
-    requestLifePlanningReply(activeConversation.id, activeConversation.messages);
+    requestLifePlanningReply(
+      activeConversation.id,
+      activeConversation.messages,
+      deepThinkingEnabled ? "high" : undefined,
+    );
   };
 
   const handleModeChange = (mode: ThemeKey) => {
@@ -881,6 +898,10 @@ function App() {
               voiceStatus={voiceStatus}
               voiceMessage={voiceMessage}
               onVoiceToggle={handleVoiceToggle}
+              deepThinkingEnabled={deepThinkingEnabled}
+              onToggleDeepThinking={() =>
+                setDeepThinkingEnabled((current) => !current)
+              }
               onRecentChats={() => setRecentChatsOpen(true)}
               onNewChat={handleNewChat}
               onViewPlan={() => setPlanModalOpen(true)}

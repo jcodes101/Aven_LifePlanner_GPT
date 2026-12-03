@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { CircleLoader } from "react-spinners";
 import {
   PiFileTextThin,
@@ -29,6 +29,8 @@ export function ChatBox({
   voiceStatus,
   voiceMessage,
   onVoiceToggle,
+  deepThinkingEnabled,
+  onToggleDeepThinking,
   sendDisabled = false,
   error = null,
   notices = [],
@@ -51,6 +53,8 @@ export function ChatBox({
   voiceStatus: VoiceStatus;
   voiceMessage: string;
   onVoiceToggle: () => void;
+  deepThinkingEnabled: boolean;
+  onToggleDeepThinking: () => void;
   sendDisabled?: boolean;
   error?: { message: string; onRetry?: () => void } | null;
   notices?: string[];
@@ -63,7 +67,6 @@ export function ChatBox({
   const ownComposer = useRef<HTMLTextAreaElement>(null);
   const composer = composerRef ?? ownComposer;
   const prefersReducedMotion = useReducedMotion();
-  const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
 
   useEffect(() => {
     const textarea = composer.current;
@@ -283,9 +286,7 @@ export function ChatBox({
           <DeepThinkingButton
             colors={[accent, ...themeColors]}
             enabled={deepThinkingEnabled}
-            onToggle={() =>
-              setDeepThinkingEnabled((current) => !current)
-            }
+            onToggle={onToggleDeepThinking}
           />
 
           <button

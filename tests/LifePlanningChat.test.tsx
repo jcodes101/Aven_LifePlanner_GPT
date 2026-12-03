@@ -279,4 +279,31 @@ describe("Life Planning AI chat", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText(/look at your spending/)).toBeInTheDocument();
   });
+
+  test("sending with Deep Thinking enabled sets thinkingLevel to high", async () => {
+    const { mock, calls } = deferredFetch();
+    await enterLifePlanning();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    send("Help me plan my next semester.");
+    await flush();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ thinkingLevel: "high" });
+
+    act(() => calls[0].resolve(reply("Here is a plan.")));
+    await flush();
+
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  test("sending with Deep Thinking off omits thinkingLevel", async () => {
+    const { calls } = deferredFetch();
+    await enterLifePlanning();
+
+    send("Help me plan my next semester.");
+    await flush();
+
+    expect(calls[0].body).not.toHaveProperty("thinkingLevel");
+  });
 });

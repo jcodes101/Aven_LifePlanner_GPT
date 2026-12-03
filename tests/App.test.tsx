@@ -186,19 +186,29 @@ describe("Aven interface", () => {
     expect(
       screen.queryByRole("button", { name: "Search" }),
     ).not.toBeInTheDocument();
-    const deepThinking = screen.getByRole("button", { name: "Deep thinking" });
-    expect(deepThinking).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(deepThinking);
-    expect(deepThinking).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(deepThinking);
-    expect(deepThinking).toHaveAttribute("aria-pressed", "false");
+    // The toggle now lives in App, and this test setup's framer-motion mock
+    // remounts motion subtrees on App-level state changes, so re-query after
+    // each click rather than reusing a stale node reference.
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
   test("uses the selected mode palette for the Deep thinking spark", () => {
     enterApp();
     fireEvent.click(screen.getByRole("button", { name: "WELLNESS & HEALTH" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    // Re-query: the test framer-motion mock remounts motion subtrees when
+    // App-level state (the lifted Deep Thinking toggle) changes.
     const deepThinking = screen.getByRole("button", { name: "Deep thinking" });
-    fireEvent.click(deepThinking);
 
     const gradientStops = deepThinking.querySelectorAll("linearGradient stop");
     expect(gradientStops).toHaveLength(4);
