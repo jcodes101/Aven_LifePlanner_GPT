@@ -7,8 +7,10 @@ export const LIMITS = {
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 export type ValidationResult =
-  | { ok: true; messages: ChatTurn[] }
+  | { ok: true; messages: ChatTurn[]; thinkingLevel?: string }
   | { ok: false; error: string };
+
+export const THINKING_LEVELS = ["minimal", "low", "medium", "high"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -72,5 +74,19 @@ export function validateLifePlanningRequest(body: unknown): ValidationResult {
     return { ok: false, error: "The last message must come from the user." };
   }
 
-  return { ok: true, messages: turns };
+  let thinkingLevel: string | undefined;
+  if (body.thinkingLevel !== undefined) {
+    if (
+      typeof body.thinkingLevel !== "string" ||
+      !THINKING_LEVELS.includes(body.thinkingLevel as (typeof THINKING_LEVELS)[number])
+    ) {
+      return {
+        ok: false,
+        error: `thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}.`,
+      };
+    }
+    thinkingLevel = body.thinkingLevel;
+  }
+
+  return { ok: true, messages: turns, ...(thinkingLevel ? { thinkingLevel } : {}) };
 }

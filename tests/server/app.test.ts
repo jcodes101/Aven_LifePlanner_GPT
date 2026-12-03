@@ -103,6 +103,24 @@ describe("POST /api/chat/life-planning", () => {
     expect(request.maxOutputTokens).toBeGreaterThan(0);
   });
 
+  test("forwards a valid thinkingLevel from the request body to the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, thinkingLevel: "high" });
+
+    expect(response.status).toBe(200);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.thinkingLevel).toBe("high");
+  });
+
+  test("rejects an invalid thinkingLevel with 400 and never calls the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, thinkingLevel: "extreme" });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+    expect(provider.complete).not.toHaveBeenCalled();
+  });
+
   test("allows requests without an Origin header (non-browser clients)", async () => {
     await start();
     const response = await post(validBody, { origin: null });

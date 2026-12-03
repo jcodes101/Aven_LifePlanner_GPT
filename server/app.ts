@@ -319,6 +319,7 @@ export function createApp({
         ],
         maxOutputTokens: config.ai.maxOutputTokens,
         signal: controller.signal,
+        thinkingLevel: validation.thinkingLevel,
       });
 
       sendJson(

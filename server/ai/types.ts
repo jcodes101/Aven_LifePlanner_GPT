@@ -11,6 +11,9 @@ export type CompletionRequest = {
   messages: ProviderMessage[];
   maxOutputTokens: number;
   signal: AbortSignal;
+  // Per-request override of the server's configured default (Gemini only).
+  // undefined keeps the default; null explicitly disables thinking.
+  thinkingLevel?: string | null;
 };
 
 export type CompletionResult = {

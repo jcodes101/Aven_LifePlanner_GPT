@@ -115,6 +115,26 @@ describe("Gemini provider", () => {
     expect(result.model).toBe("models/gemini-3.5-flash-lite");
   });
 
+  test("a per-request thinkingLevel overrides the provider's configured default", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }]));
+    const provider = providerWith(fetchImpl, "low");
+
+    await provider.complete({ ...request, thinkingLevel: "high" });
+
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "high" });
+  });
+
+  test("an explicit per-request thinkingLevel of null disables thinking even with a configured default", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }]));
+    const provider = providerWith(fetchImpl, "low");
+
+    await provider.complete({ ...request, thinkingLevel: null });
+
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
   test("retries once without thinkingConfig when the model rejects it, then remembers", async () => {
     const fetchImpl = jest
       .fn()

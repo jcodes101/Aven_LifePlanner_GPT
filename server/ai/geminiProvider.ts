@@ -84,7 +84,10 @@ export function createGeminiProvider({
       messages,
       maxOutputTokens,
       signal,
+      thinkingLevel: requestThinkingLevel,
     }: CompletionRequest): Promise<CompletionResult> {
+      const effectiveThinkingLevel =
+        requestThinkingLevel !== undefined ? requestThinkingLevel : thinkingLevel;
       const post = (withThinking: boolean) =>
         fetchImpl(endpoint, {
           method: "POST",
@@ -97,7 +100,7 @@ export function createGeminiProvider({
             ...toGeminiRequest(messages),
             generationConfig: {
               maxOutputTokens,
-              ...(withThinking ? { thinkingConfig: { thinkingLevel } } : {}),
+              ...(withThinking ? { thinkingConfig: { thinkingLevel: effectiveThinkingLevel } } : {}),
             },
           }),
           signal,
@@ -118,7 +121,7 @@ export function createGeminiProvider({
       let response: Response;
       let reason = "";
       try {
-        const withThinking = Boolean(thinkingLevel) && thinkingSupported;
+        const withThinking = Boolean(effectiveThinkingLevel) && thinkingSupported;
         response = await post(withThinking);
         if (!response.ok) reason = await readReason(response);
         // Some models reject thinking settings. Drop them once and remember,
