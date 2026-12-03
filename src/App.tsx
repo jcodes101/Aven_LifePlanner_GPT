@@ -15,6 +15,7 @@ import { AuthScreen } from "./components/auth/AuthScreen";
 import { AvenLogo, AvenRing } from "./components/branding/AvenLogo";
 import { ChatBox } from "./components/chat/ChatBox";
 import { PlanModal } from "./components/chat/PlanModal";
+import { WhatIfModal } from "./components/chat/WhatIfModal";
 import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
 import { MODE_ORDER, MODE_THEMES, MOCK_RESPONSES } from "./constants/modes";
@@ -180,6 +181,7 @@ function AvenHome({
   onRecentChats,
   onNewChat,
   onViewPlan,
+  onWhatIf,
   sendDisabled,
   chatError,
   notices,
@@ -204,6 +206,7 @@ function AvenHome({
   onRecentChats: () => void;
   onNewChat: () => void;
   onViewPlan: () => void;
+  onWhatIf: () => void;
   sendDisabled: boolean;
   chatError: { message: string; onRetry?: () => void } | null;
   notices: string[];
@@ -339,6 +342,7 @@ function AvenHome({
             notices={notices}
             onNewChat={onNewChat}
             onViewPlan={onViewPlan}
+            onWhatIf={onWhatIf}
             composerRef={composerRef}
           />
         </motion.div>
@@ -369,6 +373,7 @@ function App() {
   const [chatError, setChatError] = useState<ChatError | null>(null);
   const [recentChatsOpen, setRecentChatsOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [whatIfModalOpen, setWhatIfModalOpen] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
@@ -879,6 +884,7 @@ function App() {
               onRecentChats={() => setRecentChatsOpen(true)}
               onNewChat={handleNewChat}
               onViewPlan={() => setPlanModalOpen(true)}
+              onWhatIf={() => setWhatIfModalOpen(true)}
               sendDisabled={thinking}
               chatError={visibleChatError}
               notices={notices}
@@ -899,6 +905,11 @@ function App() {
         open={screen === "home" && planModalOpen}
         apiMessages={buildApiMessages(messages)}
         onClose={() => setPlanModalOpen(false)}
+      />
+      <WhatIfModal
+        open={screen === "home" && whatIfModalOpen}
+        history={messages}
+        onClose={() => setWhatIfModalOpen(false)}
       />
     </div>
   );

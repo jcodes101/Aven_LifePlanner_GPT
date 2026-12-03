@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { CircleLoader } from "react-spinners";
 import {
   PiFileTextThin,
+  PiGitBranchThin,
   PiListChecksThin,
   PiMicrophoneThin,
   PiPaperclipThin,
@@ -33,6 +34,7 @@ export function ChatBox({
   notices = [],
   onNewChat,
   onViewPlan,
+  onWhatIf,
   composerRef,
 }: {
   accent: string;
@@ -54,6 +56,7 @@ export function ChatBox({
   notices?: string[];
   onNewChat?: () => void;
   onViewPlan?: () => void;
+  onWhatIf?: () => void;
   composerRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -316,6 +319,18 @@ export function ChatBox({
               onClick={onViewPlan}
             >
               <PiListChecksThin />
+            </button>
+          )}
+
+          {onWhatIf && messages.length > 0 && (
+            <button
+              type="button"
+              className="grid h-10.5 w-10.5 place-items-center rounded-full border border-white/40 bg-white/9 text-[rgba(29,33,45,0.8)] shadow-[inset_0_1px_0_rgba(255,255,255,0.26)]"
+              aria-label="Compare two paths"
+              title="See how two options compare"
+              onClick={onWhatIf}
+            >
+              <PiGitBranchThin />
             </button>
           )}
 
