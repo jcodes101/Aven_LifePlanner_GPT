@@ -31,6 +31,7 @@ jest.mock("framer-motion", () => {
   return {
     AnimatePresence: ({ children }) => children ?? null,
     LayoutGroup: ({ children }) => children ?? null,
+    MotionConfig: ({ children }) => children ?? null,
     motion,
     useAnimate: () => [null, jest.fn()],
     useReducedMotion: jest.fn(() => false),

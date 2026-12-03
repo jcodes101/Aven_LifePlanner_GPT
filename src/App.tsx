@@ -1,6 +1,7 @@
 import {
   AnimatePresence,
   LayoutGroup,
+  MotionConfig,
   motion,
   useReducedMotion,
 } from "framer-motion";
@@ -16,6 +17,7 @@ import { AvenLogo, AvenRing } from "./components/branding/AvenLogo";
 import { ChatBox } from "./components/chat/ChatBox";
 import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
+import { SettingsModal, type AppSettings } from "./components/settings/SettingsModal";
 import { MODE_ORDER, MODE_THEMES, MOCK_RESPONSES } from "./constants/modes";
 import { useConversations } from "./hooks/useConversations";
 import { createLocalConversationStore } from "./services/conversationStore";
@@ -40,6 +42,35 @@ type ChatError = {
 
 const ATTACHMENTS_NOT_READ_NOTICE =
   "Life Planning AI can't read attachments yet. Only the file names are shared with it.";
+const SETTINGS_STORAGE_KEY = "aven-settings";
+const DEFAULT_SETTINGS: AppSettings = {
+  appearance: "system",
+  textSize: "default",
+  reduceMotion: false,
+};
+
+function loadSettings(): AppSettings {
+  try {
+    const saved = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!saved) return DEFAULT_SETTINGS;
+    const parsed: unknown = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object") return DEFAULT_SETTINGS;
+    const values = parsed as Record<string, unknown>;
+    return {
+      appearance:
+        values.appearance === "light" || values.appearance === "dark"
+          ? values.appearance
+          : "system",
+      textSize:
+        values.textSize === "small" || values.textSize === "large"
+          ? values.textSize
+          : "default",
+      reduceMotion: values.reduceMotion === true,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & {
   isFinal: boolean;
@@ -177,6 +208,7 @@ function AvenHome({
   voiceMessage,
   onVoiceToggle,
   onRecentChats,
+  onSettings,
   onNewChat,
   sendDisabled,
   chatError,
@@ -200,6 +232,7 @@ function AvenHome({
   voiceMessage: string;
   onVoiceToggle: () => void;
   onRecentChats: () => void;
+  onSettings: () => void;
   onNewChat: () => void;
   sendDisabled: boolean;
   chatError: { message: string; onRetry?: () => void } | null;
@@ -240,7 +273,11 @@ function AvenHome({
           <ModeSelector activeMode={activeMode} onSelect={onModeChange} />
         </motion.div>
         <div className="relative justify-self-end">
-          <MoreMenu onSignOut={onSignOut} onRecentChats={onRecentChats} />
+          <MoreMenu
+            onSignOut={onSignOut}
+            onRecentChats={onRecentChats}
+            onSettings={onSettings}
+          />
         </div>
       </motion.header>
 
@@ -364,6 +401,9 @@ function App() {
   } | null>(null);
   const [chatError, setChatError] = useState<ChatError | null>(null);
   const [recentChatsOpen, setRecentChatsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [settingsSaveError, setSettingsSaveError] = useState("");
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
@@ -380,6 +420,7 @@ function App() {
   const activeRequestId = useRef<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const recentChatsWasOpen = useRef(false);
+  const settingsWasOpen = useRef(false);
 
   const activeConversation = chats.activeConversation;
   const messages = activeConversation?.messages ?? [];
@@ -416,6 +457,24 @@ function App() {
     }
     recentChatsWasOpen.current = recentChatsOpen;
   }, [recentChatsOpen]);
+
+  useEffect(() => {
+    if (!settingsOpen && settingsWasOpen.current) {
+      composerRef.current?.focus();
+    }
+    settingsWasOpen.current = settingsOpen;
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    const fontSizes = { small: "14px", default: "16px", large: "18px" };
+    document.documentElement.style.setProperty(
+      "--app-font-size",
+      fontSizes[settings.textSize],
+    );
+    return () => {
+      document.documentElement.style.removeProperty("--app-font-size");
+    };
+  }, [settings.textSize]);
 
   useEffect(() => {
     const urls = previewUrls.current;
@@ -751,6 +810,21 @@ function App() {
     }, 650);
   };
 
+  const handleSettingsChange = (nextSettings: AppSettings) => {
+    setSettings(nextSettings);
+    try {
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify(nextSettings),
+      );
+      setSettingsSaveError("");
+    } catch {
+      setSettingsSaveError(
+        "Preferences could not be saved in this browser. Check its storage settings.",
+      );
+    }
+  };
+
   const lastMessage = messages[messages.length - 1];
   const awaitingLifePlanningReply =
     activeConversation?.mode === "lifePlanning" &&
@@ -776,8 +850,10 @@ function App() {
   ];
 
   return (
+    <MotionConfig reducedMotion={settings.reduceMotion ? "always" : "user"}>
     <div
       className={`app-shell relative min-h-screen px-7 py-7 max-[760px]:px-3.5 ${screenTransitioning ? "is-transitioning" : ""}`}
+      data-appearance={screen === "home" ? settings.appearance : undefined}
     >
       <motion.div
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
@@ -872,6 +948,7 @@ function App() {
               voiceMessage={voiceMessage}
               onVoiceToggle={handleVoiceToggle}
               onRecentChats={() => setRecentChatsOpen(true)}
+              onSettings={() => setSettingsOpen(true)}
               onNewChat={handleNewChat}
               sendDisabled={thinking}
               chatError={visibleChatError}
@@ -889,7 +966,16 @@ function App() {
         onNewChat={handleNewChat}
         onClose={() => setRecentChatsOpen(false)}
       />
+      <SettingsModal
+        open={screen === "home" && settingsOpen}
+        settings={settings}
+        saveError={settingsSaveError}
+        onChange={handleSettingsChange}
+        onClose={() => setSettingsOpen(false)}
+        onReset={() => handleSettingsChange(DEFAULT_SETTINGS)}
+      />
     </div>
+    </MotionConfig>
   );
 }
 

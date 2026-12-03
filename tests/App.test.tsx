@@ -142,6 +142,60 @@ describe("Aven interface", () => {
     expect(moreButton).toHaveAttribute("aria-expanded", "false");
   });
 
+  test("opens Settings and saves appearance, text size, and motion preferences", () => {
+    enterApp();
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Dark/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "Large" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Reduce motion" }));
+
+    expect(document.querySelector(".app-shell")).toHaveAttribute(
+      "data-appearance",
+      "dark",
+    );
+    expect(
+      document.documentElement.style.getPropertyValue("--app-font-size"),
+    ).toBe("18px");
+    expect(
+      JSON.parse(window.localStorage.getItem("aven-settings") ?? "{}"),
+    ).toEqual({
+      appearance: "dark",
+      textSize: "large",
+      reduceMotion: true,
+    });
+
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Reduce motion" }),
+    );
+    expect(
+      screen.getByRole("switch", { name: "Reduce motion" }),
+    ).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Reduce motion" }),
+    );
+    expect(
+      screen.getByRole("switch", { name: "Reduce motion" }),
+    ).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset preferences" }));
+    expect(screen.getByRole("radio", { name: /System/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem("aven-settings") ?? "{}"),
+    ).toEqual({
+      appearance: "system",
+      textSize: "default",
+      reduceMotion: false,
+    });
+  });
+
   test("closes More after choosing an action and supports sign out", () => {
     enterApp();
     const moreButton = screen.getByRole("button", { name: "More options" });

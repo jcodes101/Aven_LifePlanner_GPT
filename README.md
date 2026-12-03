@@ -9,6 +9,7 @@ Aven is an AI life planning application concept designed to help people understa
 - Glassmorphism chat interface with the Aven lotus loading animation
 - **Life Planning mode backed by a real LLM** (Google Gemini by default, free tier) through the Aven API server (`server/`), when that server is running and configured
 - **Recent Chats**: conversations are saved in the browser and can be reopened and continued
+- **Settings**: choose light, dark, or system appearance; adjust text size; and reduce motion. Preferences are saved in this browser.
 - Responsive layout and an animated More menu
 - SF Pro font stack and Framer Motion animations
 

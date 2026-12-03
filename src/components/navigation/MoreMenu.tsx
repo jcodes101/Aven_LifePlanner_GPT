@@ -50,9 +50,11 @@ function MoreMenuItem({
 export function MoreMenu({
   onSignOut,
   onRecentChats,
+  onSettings,
 }: {
   onSignOut: () => void;
   onRecentChats: () => void;
+  onSettings: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -110,7 +112,7 @@ export function MoreMenu({
   useEffect(() => () => cancelScheduledClose(), []);
 
   const menuItems = [
-    { icon: PiGearSixThin, label: "Settings" },
+    { icon: PiGearSixThin, label: "Settings", action: onSettings },
     { icon: IoChatbubblesOutline, label: "Recent Chats", action: onRecentChats },
     { icon: VscSignOut, label: "Sign Out", action: onSignOut },
   ];
