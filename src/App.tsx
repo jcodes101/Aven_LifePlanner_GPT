@@ -14,6 +14,7 @@ import {
 import { AuthScreen } from "./components/auth/AuthScreen";
 import { AvenLogo, AvenRing } from "./components/branding/AvenLogo";
 import { ChatBox } from "./components/chat/ChatBox";
+import { PlanModal } from "./components/chat/PlanModal";
 import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
 import { MODE_ORDER, MODE_THEMES, MOCK_RESPONSES } from "./constants/modes";
@@ -178,6 +179,7 @@ function AvenHome({
   onVoiceToggle,
   onRecentChats,
   onNewChat,
+  onViewPlan,
   sendDisabled,
   chatError,
   notices,
@@ -201,6 +203,7 @@ function AvenHome({
   onVoiceToggle: () => void;
   onRecentChats: () => void;
   onNewChat: () => void;
+  onViewPlan: () => void;
   sendDisabled: boolean;
   chatError: { message: string; onRetry?: () => void } | null;
   notices: string[];
@@ -335,6 +338,7 @@ function AvenHome({
             error={chatError}
             notices={notices}
             onNewChat={onNewChat}
+            onViewPlan={onViewPlan}
             composerRef={composerRef}
           />
         </motion.div>
@@ -364,6 +368,7 @@ function App() {
   } | null>(null);
   const [chatError, setChatError] = useState<ChatError | null>(null);
   const [recentChatsOpen, setRecentChatsOpen] = useState(false);
+  const [planModalOpen, setPlanModalOpen] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
@@ -873,6 +878,7 @@ function App() {
               onVoiceToggle={handleVoiceToggle}
               onRecentChats={() => setRecentChatsOpen(true)}
               onNewChat={handleNewChat}
+              onViewPlan={() => setPlanModalOpen(true)}
               sendDisabled={thinking}
               chatError={visibleChatError}
               notices={notices}
@@ -888,6 +894,11 @@ function App() {
         onSelect={handleOpenConversation}
         onNewChat={handleNewChat}
         onClose={() => setRecentChatsOpen(false)}
+      />
+      <PlanModal
+        open={screen === "home" && planModalOpen}
+        apiMessages={buildApiMessages(messages)}
+        onClose={() => setPlanModalOpen(false)}
       />
     </div>
   );
