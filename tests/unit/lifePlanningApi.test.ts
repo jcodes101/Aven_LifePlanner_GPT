@@ -105,6 +105,30 @@ describe("sendLifePlanningMessage", () => {
     expect(JSON.parse(init.body as string)).toEqual({ messages: turns });
   });
 
+  test("includes thinkingLevel in the body only when it is set", async () => {
+    const fetchImpl = jest.fn(async () =>
+      jsonResponse(200, { message: { role: "assistant", content: "ok" }, model: "m", provider: "gemini" }),
+    );
+
+    await sendLifePlanningMessage(turns, {
+      endpoint: ENDPOINT,
+      thinkingLevel: "high",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(JSON.parse((fetchImpl.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      messages: turns,
+      thinkingLevel: "high",
+    });
+
+    await sendLifePlanningMessage(turns, {
+      endpoint: ENDPOINT,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(JSON.parse((fetchImpl.mock.calls[1][1] as RequestInit).body as string)).toEqual({
+      messages: turns,
+    });
+  });
+
   test.each([
     [503, { error: { code: "ai_not_configured" } }, "not_configured", true],
     [429, { error: { code: "rate_limited", message: "Too many requests." } }, "rate_limited", true],
