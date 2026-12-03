@@ -181,6 +181,34 @@ describe("Aven interface", () => {
     expect(screen.getByLabelText("Message Aven")).toHaveValue("");
   });
 
+  test("only shows the Plan/What-If buttons in Life Planning mode", () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(
+      () => new Promise(() => {}),
+    ) as unknown as typeof fetch;
+
+    enterApp();
+    fireEvent.click(screen.getByRole("button", { name: "FINANCIALITY" }));
+    fireEvent.change(screen.getByLabelText("Message Aven"), {
+      target: { value: "Help me budget" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(screen.getByText("Help me budget")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View my plan" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compare two paths" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "LIFE PLANNING" }));
+    fireEvent.change(screen.getByLabelText("Message Aven"), {
+      target: { value: "I want to become a nurse by 2028." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(screen.getByText("I want to become a nurse by 2028.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View my plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare two paths" })).toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
+  });
+
   test("removes Search and toggles the Deep thinking glow state", () => {
     enterApp();
     expect(

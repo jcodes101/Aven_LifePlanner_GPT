@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -62,8 +63,19 @@ export function WhatIfModal({
   const [optionB, setOptionB] = useState("");
   const [columnA, setColumnA] = useState<ColumnState>(IDLE_COLUMN);
   const [columnB, setColumnB] = useState<ColumnState>(IDLE_COLUMN);
+  const controllersRef = useRef<{ a: AbortController | null; b: AbortController | null }>({
+    a: null,
+    b: null,
+  });
 
   const canCompare = optionA.trim().length > 0 && optionB.trim().length > 0;
+  const isLoading = columnA.status === "loading" || columnB.status === "loading";
+
+  const abortInFlight = () => {
+    controllersRef.current.a?.abort();
+    controllersRef.current.b?.abort();
+    controllersRef.current = { a: null, b: null };
+  };
 
   const handleCompare = () => {
     if (!canCompare) return;
@@ -71,18 +83,50 @@ export function WhatIfModal({
     setColumnA({ status: "loading", content: "", error: "" });
     setColumnB({ status: "loading", content: "", error: "" });
 
-    sendLifePlanningMessage(a)
-      .then((result) => setColumnA({ status: "done", content: result.content, error: "" }))
-      .catch((error: unknown) =>
-        setColumnA({ status: "error", content: "", error: describeError(error) }),
-      );
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    controllersRef.current = { a: controllerA, b: controllerB };
 
-    sendLifePlanningMessage(b)
-      .then((result) => setColumnB({ status: "done", content: result.content, error: "" }))
-      .catch((error: unknown) =>
-        setColumnB({ status: "error", content: "", error: describeError(error) }),
-      );
+    sendLifePlanningMessage(a, { signal: controllerA.signal })
+      .then((result) => {
+        if (controllerA.signal.aborted) return;
+        setColumnA({ status: "done", content: result.content, error: "" });
+      })
+      .catch((error: unknown) => {
+        if (controllerA.signal.aborted) return;
+        setColumnA({ status: "error", content: "", error: describeError(error) });
+      });
+
+    sendLifePlanningMessage(b, { signal: controllerB.signal })
+      .then((result) => {
+        if (controllerB.signal.aborted) return;
+        setColumnB({ status: "done", content: result.content, error: "" });
+      })
+      .catch((error: unknown) => {
+        if (controllerB.signal.aborted) return;
+        setColumnB({ status: "error", content: "", error: describeError(error) });
+      });
   };
+
+  useEffect(() => {
+    if (!open) {
+      abortInFlight();
+      // Resetting on close (not deriving state from props/state during
+      // render), so this is intentionally a plain effect, not a derived
+      // value.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOptionA("");
+      setOptionB("");
+      setColumnA(IDLE_COLUMN);
+      setColumnB(IDLE_COLUMN);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      abortInFlight();
+    };
+  }, []);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -159,7 +203,7 @@ export function WhatIfModal({
 
             <button
               type="button"
-              disabled={!canCompare}
+              disabled={!canCompare || isLoading}
               onClick={handleCompare}
               className="self-start rounded-full border border-white/60 bg-white/45 px-5 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60 disabled:cursor-not-allowed disabled:opacity-55"
             >

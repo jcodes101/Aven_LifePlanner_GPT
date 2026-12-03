@@ -16,6 +16,18 @@ async function flush() {
   });
 }
 
+function deferredFetch() {
+  const resolvers: Array<(value: unknown) => void> = [];
+  const mock = jest.fn((_url: string, init: RequestInit) => {
+    return new Promise((resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(new Error("AbortError")));
+      resolvers.push(resolve);
+    });
+  });
+  globalThis.fetch = mock as unknown as typeof fetch;
+  return { mock, resolvers };
+}
+
 const originalFetch = globalThis.fetch;
 const history: ChatMessage[] = [
   { id: "1", role: "user", text: "Comparing two job offers.", createdAt: "2026-12-03T10:00:00.000Z" },
@@ -70,5 +82,42 @@ describe("WhatIfModal", () => {
     expect(screen.getByRole("button", { name: "Compare" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Path B"), { target: { value: "Option B" } });
     expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled();
+  });
+
+  test("disables Compare immediately after clicking it, before the response resolves", async () => {
+    const { resolvers } = deferredFetch();
+    render(<WhatIfModal open history={history} onClose={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText("Path A"), { target: { value: "Take the startup job" } });
+    fireEvent.change(screen.getByLabelText("Path B"), { target: { value: "Stay at my current job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+
+    expect(screen.getByRole("button", { name: "Compare" })).toBeDisabled();
+
+    resolvers[0](reply("Path A looks strong."));
+    resolvers[1](reply("Path B is safer."));
+    await flush();
+  });
+
+  test("resets inputs and results when reopened after closing", async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockImplementationOnce(async () => reply("Path A looks strong for growth."))
+      .mockImplementationOnce(async () => reply("Path B is safer short term."));
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+
+    const { rerender } = render(<WhatIfModal open history={history} onClose={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText("Path A"), { target: { value: "Take the startup job" } });
+    fireEvent.change(screen.getByLabelText("Path B"), { target: { value: "Stay at my current job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await flush();
+    expect(screen.getByText("Path A looks strong for growth.")).toBeInTheDocument();
+
+    rerender(<WhatIfModal open={false} history={history} onClose={jest.fn()} />);
+    rerender(<WhatIfModal open history={history} onClose={jest.fn()} />);
+
+    expect(screen.getByLabelText("Path A")).toHaveValue("");
+    expect(screen.getByLabelText("Path B")).toHaveValue("");
+    expect(screen.queryByText("Path A looks strong for growth.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Path B is safer short term.")).not.toBeInTheDocument();
   });
 });

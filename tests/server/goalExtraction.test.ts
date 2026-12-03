@@ -122,6 +122,20 @@ describe("POST /api/life-planning/goals", () => {
     expect(response.status).toBe(400);
   });
 
+  test("accepts a conversation ending in an assistant message", async () => {
+    await start();
+    const response = await post({
+      messages: [
+        { role: "user", content: "I want to become a nurse by 2028." },
+        { role: "assistant", content: "What's your current experience?" },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(Array.isArray(body.goals)).toBe(true);
+  });
+
   test("sends the goal-extraction system prompt, not the life-planning one", async () => {
     await start();
     await post(validBody);

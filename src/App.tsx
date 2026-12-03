@@ -209,8 +209,8 @@ function AvenHome({
   onToggleDeepThinking: () => void;
   onRecentChats: () => void;
   onNewChat: () => void;
-  onViewPlan: () => void;
-  onWhatIf: () => void;
+  onViewPlan?: () => void;
+  onWhatIf?: () => void;
   sendDisabled: boolean;
   chatError: { message: string; onRetry?: () => void } | null;
   notices: string[];
@@ -763,6 +763,8 @@ function App() {
     clearAllPreviewUrls();
     chats.closeStore();
     setRecentChatsOpen(false);
+    setPlanModalOpen(false);
+    setWhatIfModalOpen(false);
     setScreenTransitioning(true);
     setScreen("signout");
     setSelectedMode("default");
@@ -904,8 +906,12 @@ function App() {
               }
               onRecentChats={() => setRecentChatsOpen(true)}
               onNewChat={handleNewChat}
-              onViewPlan={() => setPlanModalOpen(true)}
-              onWhatIf={() => setWhatIfModalOpen(true)}
+              onViewPlan={
+                selectedMode === "lifePlanning" ? () => setPlanModalOpen(true) : undefined
+              }
+              onWhatIf={
+                selectedMode === "lifePlanning" ? () => setWhatIfModalOpen(true) : undefined
+              }
               sendDisabled={thinking}
               chatError={visibleChatError}
               notices={notices}

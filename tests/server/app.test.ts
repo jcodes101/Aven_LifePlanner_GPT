@@ -112,6 +112,19 @@ describe("POST /api/chat/life-planning", () => {
     expect(request.thinkingLevel).toBe("high");
   });
 
+  test("raises the token/timeout budget when thinkingLevel is high", async () => {
+    await start();
+    const highResponse = await post({ ...validBody, thinkingLevel: "high" });
+    expect(highResponse.status).toBe(200);
+    const highRequest = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(highRequest.maxOutputTokens).toBeGreaterThanOrEqual(8192);
+
+    const defaultResponse = await post(validBody);
+    expect(defaultResponse.status).toBe(200);
+    const defaultRequest = provider.complete.mock.calls[1][0] as CompletionRequest;
+    expect(defaultRequest.maxOutputTokens).toBeLessThan(8192);
+  });
+
   test("rejects an invalid thinkingLevel with 400 and never calls the provider", async () => {
     await start();
     const response = await post({ ...validBody, thinkingLevel: "extreme" });

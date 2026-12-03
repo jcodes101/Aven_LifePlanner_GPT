@@ -18,7 +18,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Only user/assistant turns are accepted. The system prompt lives on the
 // server, so a client can never send its own "system" message to override it.
-export function validateLifePlanningRequest(body: unknown): ValidationResult {
+export function validateLifePlanningRequest(
+  body: unknown,
+  { requireLastUser = true }: { requireLastUser?: boolean } = {},
+): ValidationResult {
   if (!isRecord(body) || !Array.isArray(body.messages)) {
     return { ok: false, error: "Body must be an object with a messages array." };
   }
@@ -70,7 +73,7 @@ export function validateLifePlanningRequest(body: unknown): ValidationResult {
       error: `Conversation exceeds ${LIMITS.maxTotalChars} characters.`,
     };
   }
-  if (turns[turns.length - 1].role !== "user") {
+  if (requireLastUser && turns[turns.length - 1].role !== "user") {
     return { ok: false, error: "The last message must come from the user." };
   }
 

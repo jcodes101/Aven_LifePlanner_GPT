@@ -302,8 +302,19 @@ export function createApp({
       );
     }
 
+    // Gemini's thinking tokens count toward maxOutputTokens, and "high"
+    // effort needs noticeably more time and budget than the default.
+    const effectiveMaxOutputTokens =
+      validation.thinkingLevel === "high"
+        ? Math.max(config.ai.maxOutputTokens, 8192)
+        : config.ai.maxOutputTokens;
+    const effectiveTimeoutMs =
+      validation.thinkingLevel === "high"
+        ? Math.max(config.ai.timeoutMs, 45000)
+        : config.ai.timeoutMs;
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), config.ai.timeoutMs);
+    const timeout = setTimeout(() => controller.abort(), effectiveTimeoutMs);
     // If the browser goes away (tab closed, request cancelled), stop paying
     // for a completion nobody will read.
     const onClose = () => {
@@ -317,7 +328,7 @@ export function createApp({
           { role: "system", content: buildLifePlanningSystemPrompt(new Date(now())) },
           ...validation.messages,
         ],
-        maxOutputTokens: config.ai.maxOutputTokens,
+        maxOutputTokens: effectiveMaxOutputTokens,
         signal: controller.signal,
         thinkingLevel: validation.thinkingLevel,
       });
@@ -391,7 +402,7 @@ export function createApp({
       throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
     }
 
-    const validation = validateLifePlanningRequest(body);
+    const validation = validateLifePlanningRequest(body, { requireLastUser: false });
     if (!validation.ok) {
       throw new HttpError(400, "invalid_request", validation.error);
     }
