@@ -1,0 +1,132 @@
+/**
+ * @jest-environment node
+ */
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createApp } from "../../server/app.ts";
+import type { AIProvider, CompletionRequest } from "../../server/ai/types.ts";
+import { loadConfig, type ServerConfig } from "../../server/config.ts";
+
+const ORIGIN = "http://localhost:5173";
+
+let server: Server;
+let baseUrl: string;
+let provider: AIProvider & { complete: jest.Mock };
+
+function testConfig(): ServerConfig {
+  const base = loadConfig({ OPENAI_API_KEY: "sk-test", AI_MODEL: "test-model" });
+  return { ...base, ai: { ...base.ai, timeoutMs: 200 } };
+}
+
+async function start(withProvider = true) {
+  server = createServer(
+    createApp({
+      config: testConfig(),
+      provider: withProvider ? provider : null,
+      logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    }),
+  );
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+function post(body: unknown) {
+  return fetch(`${baseUrl}/api/life-planning/goals`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
+    body: JSON.stringify(body),
+  });
+}
+
+const validBody = {
+  messages: [{ role: "user", content: "I want to become a nurse by 2028." }],
+};
+
+beforeEach(() => {
+  provider = {
+    name: "test",
+    complete: jest.fn(async (_req: CompletionRequest) => ({
+      content: JSON.stringify({
+        goals: [
+          {
+            title: "Become a registered nurse",
+            milestones: [
+              { title: "Finish prerequisite courses", targetDate: "2027-05-01" },
+              { title: "Apply to nursing programs", targetDate: null },
+            ],
+          },
+        ],
+      }),
+      model: "test-model",
+      finishReason: "STOP",
+    })),
+  };
+});
+
+afterEach(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+describe("POST /api/life-planning/goals", () => {
+  test("returns structured goals with generated ids", async () => {
+    await start();
+    const response = await post(validBody);
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.goals).toHaveLength(1);
+    expect(typeof body.goals[0].id).toBe("string");
+    expect(body.goals[0].title).toBe("Become a registered nurse");
+    expect(body.goals[0].milestones).toHaveLength(2);
+    expect(body.goals[0].milestones[0].targetDate).toBe("2027-05-01");
+    expect(typeof body.goals[0].milestones[0].id).toBe("string");
+  });
+
+  test("strips a markdown code fence around the JSON", async () => {
+    provider.complete.mockResolvedValueOnce({
+      content: "```json\n" + JSON.stringify({ goals: [] }) + "\n```",
+      model: "test-model",
+      finishReason: "STOP",
+    });
+    await start();
+    const response = await post(validBody);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ goals: [] });
+  });
+
+  test("returns ai_provider_error when the model's reply isn't valid JSON", async () => {
+    provider.complete.mockResolvedValueOnce({
+      content: "Sure! Here is a summary instead of JSON.",
+      model: "test-model",
+      finishReason: "STOP",
+    });
+    await start();
+    const response = await post(validBody);
+
+    expect(response.status).toBe(502);
+    expect((await response.json()).error.code).toBe("ai_provider_error");
+  });
+
+  test("returns ai_not_configured when there is no provider", async () => {
+    await start(false);
+    const response = await post(validBody);
+
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe("ai_not_configured");
+  });
+
+  test("rejects an invalid conversation body the same way as life-planning", async () => {
+    await start();
+    const response = await post({ messages: [] });
+    expect(response.status).toBe(400);
+  });
+
+  test("sends the goal-extraction system prompt, not the life-planning one", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].role).toBe("system");
+    expect(request.messages[0].content).toContain("Return ONLY valid JSON");
+  });
+});

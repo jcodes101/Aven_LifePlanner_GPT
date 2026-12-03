@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AIProviderError, type AIProvider } from "./ai/types.ts";
 import type { ServerConfig } from "./config.ts";
@@ -5,11 +6,16 @@ import {
   LIFE_PLANNING_PROMPT_VERSION,
   buildLifePlanningSystemPrompt,
 } from "./prompts/lifePlanning.ts";
+import {
+  GOAL_EXTRACTION_PROMPT_VERSION,
+  GOAL_EXTRACTION_SYSTEM_PROMPT,
+} from "./prompts/goalExtraction.ts";
 import { createRateLimiter } from "./rateLimit.ts";
 import { validateLifePlanningRequest } from "./validation.ts";
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const LIFE_PLANNING_PATH = "/api/chat/life-planning";
+export const GOAL_EXTRACTION_PATH = "/api/life-planning/goals";
 
 export type ErrorCode =
   | "not_found"
@@ -36,6 +42,73 @@ export type LifePlanningSuccess = {
 export type ApiErrorBody = { error: { code: ErrorCode; message: string } };
 
 export type Logger = Pick<Console, "info" | "warn" | "error">;
+
+export type GoalMilestone = {
+  id: string;
+  title: string;
+  targetDate: string | null;
+};
+
+export type Goal = {
+  id: string;
+  title: string;
+  milestones: GoalMilestone[];
+};
+
+function stripCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+// Parses the model's JSON reply into Goals, assigning server-side ids (the
+// model is never trusted to produce stable, unique ids) and enforcing the
+// same caps described in the prompt. Returns null on any shape mismatch so
+// the caller can report a clean error instead of serving garbage.
+export function parseGoalsJson(raw: string): Goal[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(stripCodeFence(raw));
+  } catch {
+    return null;
+  }
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !Array.isArray((data as { goals?: unknown }).goals)
+  ) {
+    return null;
+  }
+
+  const goals: Goal[] = [];
+  for (const rawGoal of (data as { goals: unknown[] }).goals.slice(0, 5)) {
+    if (typeof rawGoal !== "object" || rawGoal === null) continue;
+    const title = (rawGoal as { title?: unknown }).title;
+    if (typeof title !== "string" || !title.trim()) continue;
+
+    const rawMilestones = (rawGoal as { milestones?: unknown }).milestones;
+    const milestones: GoalMilestone[] = [];
+    if (Array.isArray(rawMilestones)) {
+      for (const rawMilestone of rawMilestones.slice(0, 6)) {
+        if (typeof rawMilestone !== "object" || rawMilestone === null) continue;
+        const milestoneTitle = (rawMilestone as { title?: unknown }).title;
+        if (typeof milestoneTitle !== "string" || !milestoneTitle.trim()) continue;
+        const targetDate = (rawMilestone as { targetDate?: unknown }).targetDate;
+        milestones.push({
+          id: randomUUID(),
+          title: milestoneTitle.trim().slice(0, 100),
+          targetDate:
+            typeof targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+              ? targetDate
+              : null,
+        });
+      }
+    }
+
+    goals.push({ id: randomUUID(), title: title.trim().slice(0, 80), milestones });
+  }
+  return goals;
+}
 
 export type AppDependencies = {
   config: ServerConfig;
@@ -282,6 +355,103 @@ export function createApp({
     }
   }
 
+  async function handleGoalExtraction(
+    req: IncomingMessage,
+    res: ServerResponse,
+    cors: Record<string, string>,
+  ) {
+    const contentType = req.headers["content-type"] ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      throw new HttpError(
+        415,
+        "unsupported_media_type",
+        "Content-Type must be application/json.",
+      );
+    }
+
+    const limit = limiter.check(clientKey(req, config.trustProxy));
+    if (!limit.allowed) {
+      const retryAfter = String(Math.ceil(limit.retryAfterMs / 1000));
+      sendError(
+        res,
+        429,
+        "rate_limited",
+        "Too many requests. Please wait a moment and try again.",
+        { ...cors, "Retry-After": retryAfter },
+      );
+      return;
+    }
+
+    const rawBody = await readBody(req);
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
+    }
+
+    const validation = validateLifePlanningRequest(body);
+    if (!validation.ok) {
+      throw new HttpError(400, "invalid_request", validation.error);
+    }
+
+    if (!provider) {
+      throw new HttpError(
+        503,
+        "ai_not_configured",
+        "Life Planning AI is not configured on this server yet.",
+      );
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), config.ai.timeoutMs);
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on("close", onClose);
+
+    try {
+      const result = await provider.complete({
+        messages: [
+          { role: "system", content: GOAL_EXTRACTION_SYSTEM_PROMPT },
+          ...validation.messages,
+        ],
+        maxOutputTokens: config.ai.maxOutputTokens,
+        signal: controller.signal,
+      });
+
+      const goals = parseGoalsJson(result.content);
+      if (!goals) {
+        throw new HttpError(
+          502,
+          "ai_provider_error",
+          "Aven couldn't organize that conversation into goals. Please try again.",
+        );
+      }
+
+      sendJson(res, 200, { goals }, {
+        ...cors,
+        "X-Aven-Prompt-Version": GOAL_EXTRACTION_PROMPT_VERSION,
+      });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      const mapped = controller.signal.aborted
+        ? mapProviderError(new AIProviderError("timeout", "aborted"))
+        : mapProviderError(error);
+      logger.error(
+        `[goal-extraction] provider failure: ${
+          error instanceof AIProviderError
+            ? `${error.kind} ${error.status ?? ""}`.trim()
+            : "unexpected"
+        }`,
+      );
+      throw mapped;
+    } finally {
+      clearTimeout(timeout);
+      res.off("close", onClose);
+    }
+  }
+
   return async function handler(req: IncomingMessage, res: ServerResponse) {
     const origin = req.headers.origin?.replace(/\/+$/, "");
     const cors = corsHeaders(origin);
@@ -322,6 +492,14 @@ export function createApp({
           throw new HttpError(405, "method_not_allowed", "Use POST.");
         }
         await handleLifePlanning(req, res, cors);
+        return;
+      }
+
+      if (path === GOAL_EXTRACTION_PATH) {
+        if (req.method !== "POST") {
+          throw new HttpError(405, "method_not_allowed", "Use POST.");
+        }
+        await handleGoalExtraction(req, res, cors);
         return;
       }
 
