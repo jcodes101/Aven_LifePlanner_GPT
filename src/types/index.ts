@@ -27,3 +27,15 @@ export type Conversation = {
 };
 
 export type VoiceStatus = "idle" | "listening" | "unsupported" | "error";
+
+export type Milestone = {
+  id: string;
+  title: string;
+  targetDate: string | null;
+};
+
+export type Goal = {
+  id: string;
+  title: string;
+  milestones: Milestone[];
+};
