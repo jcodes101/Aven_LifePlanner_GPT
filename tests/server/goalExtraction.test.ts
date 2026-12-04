@@ -174,6 +174,16 @@ describe("POST /api/life-planning/goals", () => {
     expect(request.messages[0].content).toContain("Return ONLY valid JSON");
   });
 
+  // Without today's date, the model has no way to compute real milestone
+  // dates and will guess wildly wrong ones (this was a real reported bug:
+  // milestones showing as hundreds of days overdue on a brand-new plan).
+  test("tells the model today's date, so it can compute real milestone dates", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content).toContain("Today's date is");
+  });
+
   test("declares and forces the save_goals tool instead of relying on responseFormat", async () => {
     await start();
     await post(validBody);

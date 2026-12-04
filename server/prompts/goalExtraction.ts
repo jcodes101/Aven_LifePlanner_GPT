@@ -19,6 +19,23 @@ Rules:
 - Produce at most 5 goals and at most 6 milestones per goal.
 - Do not include markdown, prose, or explanation outside the JSON object.`;
 
+// Models don't know today's date, which breaks milestone dates ("in 3
+// months" needs a real anchor). Without this, a model will guess a date
+// from its training cutoff, which can land far in the past relative to the
+// real today and show every milestone as already overdue.
+export function buildGoalExtractionSystemPrompt(now: Date): string {
+  const today = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(now);
+  return `${GOAL_EXTRACTION_SYSTEM_PROMPT}
+
+Today's date is ${today} (UTC). Use it to compute every targetDate relative to the real calendar, not an estimate from memory.`;
+}
+
 // The forced function call goal extraction now uses (see server/app.ts).
 // parseGoalsJson still enforces the hard caps (5 goals, 6 milestones, date
 // format) regardless of what shape the model sends back.

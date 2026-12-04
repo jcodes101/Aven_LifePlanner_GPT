@@ -14,7 +14,7 @@ import {
 import { WELLNESS_PROMPT_VERSION, buildWellnessSystemPrompt } from "./prompts/wellness.ts";
 import {
   GOAL_EXTRACTION_PROMPT_VERSION,
-  GOAL_EXTRACTION_SYSTEM_PROMPT,
+  buildGoalExtractionSystemPrompt,
   SAVE_GOALS_TOOL,
 } from "./prompts/goalExtraction.ts";
 import { createRateLimiter } from "./rateLimit.ts";
@@ -480,7 +480,7 @@ export function createApp({
     try {
       const result = await provider.complete({
         messages: [
-          { role: "system", content: GOAL_EXTRACTION_SYSTEM_PROMPT },
+          { role: "system", content: buildGoalExtractionSystemPrompt(new Date(now())) },
           ...providerMessages,
         ],
         maxOutputTokens: config.ai.maxOutputTokens,
