@@ -398,10 +398,36 @@ describe("PlanModal", () => {
     renderModal();
     await flush();
 
-    fireEvent.click(screen.getByRole("button", { name: "Download plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download as image" }));
     await flush();
 
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
+  });
+
+  test("downloads the plan as a real markdown document when goals exist", async () => {
+    globalThis.fetch = jest.fn(async () =>
+      jsonResponse(200, { goals: [{ id: "g1", title: "Become a nurse", milestones: [] }] }),
+    ) as unknown as typeof fetch;
+    const clickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    const createObjectURLSpy = jest
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:mock-url");
+    const revokeObjectURLSpy = jest.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    renderModal();
+    await flush();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download plan" }));
+    await flush();
+
+    expect(createObjectURLSpy).toHaveBeenCalledWith(expect.any(Blob));
+    expect(clickSpy).toHaveBeenCalled();
+
+    clickSpy.mockRestore();
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
   });
 });

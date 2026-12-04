@@ -11,6 +11,7 @@ import type { ApiChatMessage } from "../../services/lifePlanningApi";
 import type { Goal, Milestone } from "../../types";
 import { toPersistedGoal } from "../../utils/goals";
 import { exportElementAsPng } from "../../utils/exportPlanImage";
+import { downloadPlanAsMarkdown } from "../../utils/exportPlanText";
 import { GoalTimeline } from "./GoalTimeline";
 
 type Status = "idle" | "loading" | "error" | "success";
@@ -226,19 +227,31 @@ export function PlanModal({
                 </div>
                 <div className="flex flex-wrap gap-3">
                   {displayedGoals.length > 0 && (
-                    <button
-                      type="button"
-                      className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
-                      onClick={() => {
-                        setDownloadError("");
-                        if (!planContent.current) return;
-                        exportElementAsPng(planContent.current, "aven-plan.png").catch(() => {
-                          setDownloadError("Couldn't save the image. Please try again.");
-                        });
-                      }}
-                    >
-                      Download plan
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
+                        onClick={() => {
+                          setDownloadError("");
+                          downloadPlanAsMarkdown(displayedGoals, "aven-plan.md");
+                        }}
+                      >
+                        Download plan
+                      </button>
+                      <button
+                        type="button"
+                        className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
+                        onClick={() => {
+                          setDownloadError("");
+                          if (!planContent.current) return;
+                          exportElementAsPng(planContent.current, "aven-plan.png").catch(() => {
+                            setDownloadError("Couldn't save the image. Please try again.");
+                          });
+                        }}
+                      >
+                        Download as image
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
