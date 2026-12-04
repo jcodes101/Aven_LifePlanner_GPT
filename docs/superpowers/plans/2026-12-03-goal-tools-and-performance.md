@@ -1150,6 +1150,7 @@ Replace the full contents of `tests/PlanModal.test.tsx`:
 
 ```tsx
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { PlanModal } from "../src/components/chat/PlanModal";
 import type { Goal } from "../src/types";
 
@@ -1168,7 +1169,7 @@ async function flush() {
 const originalFetch = globalThis.fetch;
 const apiMessages = [{ role: "user" as const, content: "I want to become a nurse." }];
 
-function renderModal(overrides: Partial<React.ComponentProps<typeof PlanModal>> = {}) {
+function renderModal(overrides: Partial<ComponentProps<typeof PlanModal>> = {}) {
   return render(
     <PlanModal
       open
