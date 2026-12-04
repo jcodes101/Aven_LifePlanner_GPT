@@ -136,6 +136,36 @@ describe("POST /api/life-planning/goals", () => {
     expect(Array.isArray(body.goals)).toBe(true);
   });
 
+  // Gemini rejects forced function-calling (toolConfig mode "ANY") requests
+  // whose conversation ends on a model turn ("Requests ending with a model
+  // turn are not supported."), yet this is the normal case here: the user
+  // clicks "View Plan" right after Aven's last reply. A synthetic trailing
+  // user turn must be appended before the provider call in that case.
+  test("appends a synthetic trailing user turn when the conversation ends on the assistant, for the provider call only", async () => {
+    await start();
+    const response = await post({
+      messages: [
+        { role: "user", content: "I want to become a nurse by 2028." },
+        { role: "assistant", content: "What's your current experience?" },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    const sentMessages = request.messages;
+    expect(sentMessages[sentMessages.length - 1].role).toBe("user");
+  });
+
+  test("does not append a synthetic turn when the conversation already ends on the user", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    const sentMessages = request.messages;
+    expect(sentMessages[sentMessages.length - 1]).toEqual(
+      validBody.messages[validBody.messages.length - 1],
+    );
+  });
+
   test("sends the goal-extraction system prompt, not the life-planning one", async () => {
     await start();
     await post(validBody);

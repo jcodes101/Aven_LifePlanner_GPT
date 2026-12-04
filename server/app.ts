@@ -443,11 +443,28 @@ export function createApp({
     };
     res.on("close", onClose);
 
+    // Gemini rejects a forced function call (toolConfig mode "ANY") when the
+    // conversation ends on a model turn ("Requests ending with a model turn
+    // are not supported") — but that's the normal case here: the user clicks
+    // "View Plan" right after Aven's last reply. Append a synthetic trailing
+    // user turn for the provider call only; it's never stored or shown.
+    const lastMessage = validation.messages[validation.messages.length - 1];
+    const providerMessages =
+      lastMessage?.role === "assistant"
+        ? [
+            ...validation.messages,
+            {
+              role: "user" as const,
+              content: "Save the goals and milestones from this conversation now.",
+            },
+          ]
+        : validation.messages;
+
     try {
       const result = await provider.complete({
         messages: [
           { role: "system", content: GOAL_EXTRACTION_SYSTEM_PROMPT },
-          ...validation.messages,
+          ...providerMessages,
         ],
         maxOutputTokens: config.ai.maxOutputTokens,
         signal: controller.signal,
