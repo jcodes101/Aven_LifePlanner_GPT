@@ -68,7 +68,19 @@ export function useGoals() {
         updatedAt: now,
       }));
       stamped.forEach((goal) => unsavedIds.current.add(goal.id));
+      const replacedIds = current
+        .filter((item) => item.conversationId === conversationId)
+        .map((item) => item.id);
       const others = current.filter((item) => item.conversationId !== conversationId);
+      const currentStore = store.current;
+      if (currentStore) {
+        replacedIds.forEach((id) => {
+          currentStore.remove(id).catch(() => {
+            if (store.current !== currentStore) return;
+            setStorageNotice("This goal couldn't be deleted in this browser.");
+          });
+        });
+      }
       return mergeGoals(stamped, others);
     });
   }, []);

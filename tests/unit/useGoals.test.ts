@@ -58,6 +58,30 @@ describe("useGoals", () => {
     );
   });
 
+  test("saveGoals removes the conversation's old goals from storage on re-extract", async () => {
+    const { result } = renderHook(() => useGoals());
+    act(() => result.current.openStore(createLocalGoalStore("alex")));
+    act(() => result.current.saveGoals("conv-1", [makeGoal()]));
+
+    await waitFor(() =>
+      expect(createLocalGoalStore("alex").list()).resolves.toMatchObject({
+        goals: [{ id: "g1" }],
+      }),
+    );
+
+    act(() =>
+      result.current.saveGoals("conv-1", [
+        makeGoal({ id: "g2", title: "Become a pilot" }),
+      ]),
+    );
+
+    await waitFor(async () => {
+      const { goals: stored } = await createLocalGoalStore("alex").list();
+      expect(stored).toHaveLength(1);
+      expect(stored[0].id).toBe("g2");
+    });
+  });
+
   test("toggleMilestone flips a milestone's done flag", () => {
     const { result } = renderHook(() => useGoals());
     act(() => result.current.openStore(createLocalGoalStore("alex")));
