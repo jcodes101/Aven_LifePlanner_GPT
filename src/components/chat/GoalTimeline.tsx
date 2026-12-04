@@ -16,6 +16,126 @@ const URGENCY_CLASSES: Record<ReturnType<typeof urgencyFor>, string> = {
   none: "text-[rgba(53,57,74,0.5)]",
 };
 
+const EDIT_BUTTON_CLASS =
+  "rounded-full border border-white/50 bg-white/30 px-2 py-0.5 text-xs font-light text-[rgba(53,57,74,0.78)] hover:bg-white/50";
+
+// Click-to-edit text: shows a span by default; clicking (or the caller's own
+// trigger) swaps in an input that commits on blur/Enter and cancels on Escape.
+function EditableText({
+  value,
+  editing,
+  onStartEdit,
+  onCommit,
+  onCancel,
+  className,
+  inputLabel,
+}: {
+  value: string;
+  editing: boolean;
+  onStartEdit: () => void;
+  onCommit: (next: string) => void;
+  onCancel: () => void;
+  className?: string;
+  inputLabel: string;
+}) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (editing) setDraft(value);
+  }, [editing, value]);
+
+  if (!editing) {
+    return (
+      <span className={className} onClick={onStartEdit}>
+        {value}
+      </span>
+    );
+  }
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (trimmed && trimmed !== value) onCommit(trimmed);
+    else onCancel();
+  };
+
+  return (
+    <input
+      aria-label={inputLabel}
+      className={`${className ?? ""} rounded border border-white/60 bg-white/70 px-1`}
+      value={draft}
+      autoFocus
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        } else if (event.key === "Escape") {
+          onCancel();
+        }
+      }}
+    />
+  );
+}
+
+function AddItemForm({
+  label,
+  fieldLabel,
+  saveLabel,
+  onAdd,
+}: {
+  label: string;
+  fieldLabel: string;
+  saveLabel: string;
+  onAdd: (title: string) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState("");
+
+  if (!adding) {
+    return (
+      <button
+        type="button"
+        className={EDIT_BUTTON_CLASS}
+        onClick={() => setAdding(true)}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  const save = () => {
+    const trimmed = title.trim();
+    if (trimmed) onAdd(trimmed);
+    setTitle("");
+    setAdding(false);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        aria-label={fieldLabel}
+        autoFocus
+        className="rounded border border-white/60 bg-white/70 px-2 py-1 text-sm"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          } else if (event.key === "Escape") {
+            setAdding(false);
+            setTitle("");
+          }
+        }}
+      />
+      <button type="button" className={EDIT_BUTTON_CLASS} onClick={save}>
+        {saveLabel}
+      </button>
+    </div>
+  );
+}
+
 function MilestoneRow({
   goalId,
   milestone,
@@ -23,6 +143,8 @@ function MilestoneRow({
   milestoneIndex,
   prefersReducedMotion,
   onToggleMilestone,
+  onUpdateMilestone,
+  onDeleteMilestone,
   now,
 }: {
   goalId: string;
@@ -31,10 +153,17 @@ function MilestoneRow({
   milestoneIndex: number;
   prefersReducedMotion: boolean | null;
   onToggleMilestone?: (goalId: string, milestoneId: string) => void;
+  onUpdateMilestone?: (
+    goalId: string,
+    milestoneId: string,
+    patch: Partial<Pick<Milestone, "title" | "targetDate">>,
+  ) => void;
+  onDeleteMilestone?: (goalId: string, milestoneId: string) => void;
   now: Date;
 }) {
   const urgency = urgencyFor(milestone, now);
   const label = formatDueLabel(milestone, now);
+  const [editingTitle, setEditingTitle] = useState(false);
 
   return (
     <motion.li
@@ -58,17 +187,54 @@ function MilestoneRow({
           />
         )}
         <div className="min-w-0 flex-1">
-          <span
-            className={`m-0 block text-sm font-normal text-[rgba(33,36,51,0.9)] ${
-              milestone.done ? "line-through opacity-60" : ""
-            }`}
-          >
-            {milestone.title}
-          </span>
+          {onUpdateMilestone ? (
+            <EditableText
+              value={milestone.title}
+              editing={editingTitle}
+              onStartEdit={() => setEditingTitle(true)}
+              onCommit={(next) => {
+                setEditingTitle(false);
+                onUpdateMilestone(goalId, milestone.id, { title: next });
+              }}
+              onCancel={() => setEditingTitle(false)}
+              inputLabel={`Edit milestone title: ${milestone.title}`}
+              className={`m-0 block text-sm font-normal text-[rgba(33,36,51,0.9)] ${
+                milestone.done ? "line-through opacity-60" : ""
+              }`}
+            />
+          ) : (
+            <span
+              className={`m-0 block text-sm font-normal text-[rgba(33,36,51,0.9)] ${
+                milestone.done ? "line-through opacity-60" : ""
+              }`}
+            >
+              {milestone.title}
+            </span>
+          )}
           <time className={`m-0 block text-xs font-light ${URGENCY_CLASSES[urgency]}`}>
             {label}
           </time>
         </div>
+        {onUpdateMilestone && !editingTitle && (
+          <button
+            type="button"
+            aria-label={`Edit milestone: ${milestone.title}`}
+            className={EDIT_BUTTON_CLASS}
+            onClick={() => setEditingTitle(true)}
+          >
+            Edit
+          </button>
+        )}
+        {onDeleteMilestone && (
+          <button
+            type="button"
+            aria-label={`Delete milestone: ${milestone.title}`}
+            className="shrink-0 rounded-full px-1.5 text-sm text-rose-700 hover:bg-rose-100/60"
+            onClick={() => onDeleteMilestone(goalId, milestone.id)}
+          >
+            ×
+          </button>
+        )}
       </div>
     </motion.li>
   );
@@ -77,16 +243,39 @@ function MilestoneRow({
 export function GoalTimeline({
   goals,
   onToggleMilestone,
+  onUpdateGoal,
+  onDeleteGoal,
+  onAddMilestone,
+  onUpdateMilestone,
+  onDeleteMilestone,
+  onAddGoal,
   now = new Date(),
 }: {
   goals: Goal[];
   onToggleMilestone?: (goalId: string, milestoneId: string) => void;
+  onUpdateGoal?: (
+    goalId: string,
+    patch: Partial<Pick<Goal, "title" | "currentStanding" | "targetTimeframe">>,
+  ) => void;
+  onDeleteGoal?: (goalId: string) => void;
+  onAddMilestone?: (goalId: string, title: string) => void;
+  onUpdateMilestone?: (
+    goalId: string,
+    milestoneId: string,
+    patch: Partial<Pick<Milestone, "title" | "targetDate">>,
+  ) => void;
+  onDeleteMilestone?: (goalId: string, milestoneId: string) => void;
+  onAddGoal?: (title: string) => void;
   now?: Date;
 }) {
   const prefersReducedMotion = useReducedMotion();
   const sortedGoals = sortGoalsByUrgency(goals, now);
 
   const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
+  const [editingField, setEditingField] = useState<{
+    goalId: string;
+    field: "title" | "currentStanding" | "targetTimeframe";
+  } | null>(null);
   const previouslyComplete = useRef(new Set<string>());
   const isFirstRun = useRef(true);
 
@@ -107,10 +296,20 @@ export function GoalTimeline({
 
   if (goals.length === 0) {
     return (
-      <p className="m-0 text-sm font-light text-[rgba(53,57,74,0.78)]">
-        Keep chatting with Aven about a specific goal, then check back here to
-        see it mapped out.
-      </p>
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-sm font-light text-[rgba(53,57,74,0.78)]">
+          Keep chatting with Aven about a specific goal, then check back here to
+          see it mapped out.
+        </p>
+        {onAddGoal && (
+          <AddItemForm
+            label="Add a goal"
+            fieldLabel="New goal title"
+            saveLabel="Save new goal"
+            onAdd={onAddGoal}
+          />
+        )}
+      </div>
     );
   }
 
@@ -118,18 +317,123 @@ export function GoalTimeline({
     <div className="flex flex-col gap-6" data-testid="goal-timeline">
       {sortedGoals.map((goal, goalIndex) => {
         const progress = goalProgress(goal);
+        const editingTitle = editingField?.goalId === goal.id && editingField.field === "title";
+        const editingStanding =
+          editingField?.goalId === goal.id && editingField.field === "currentStanding";
+        const editingTimeframe =
+          editingField?.goalId === goal.id && editingField.field === "targetTimeframe";
+
         return (
           <section key={goal.id} aria-label={goal.title} className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h3 className="m-0 text-lg font-normal text-[rgba(33,36,51,0.92)]">
-                {goal.title}
-              </h3>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {onUpdateGoal ? (
+                  <EditableText
+                    value={goal.title}
+                    editing={editingTitle}
+                    onStartEdit={() => setEditingField({ goalId: goal.id, field: "title" })}
+                    onCommit={(next) => {
+                      setEditingField(null);
+                      onUpdateGoal(goal.id, { title: next });
+                    }}
+                    onCancel={() => setEditingField(null)}
+                    inputLabel={`Edit goal title: ${goal.title}`}
+                    className="m-0 text-lg font-normal text-[rgba(33,36,51,0.92)]"
+                  />
+                ) : (
+                  <h3 className="m-0 text-lg font-normal text-[rgba(33,36,51,0.92)]">
+                    {goal.title}
+                  </h3>
+                )}
+                {onUpdateGoal && !editingTitle && (
+                  <button
+                    type="button"
+                    aria-label="Edit goal title"
+                    className={EDIT_BUTTON_CLASS}
+                    onClick={() => setEditingField({ goalId: goal.id, field: "title" })}
+                  >
+                    Edit
+                  </button>
+                )}
+                {onDeleteGoal && (
+                  <button
+                    type="button"
+                    aria-label={`Delete goal: ${goal.title}`}
+                    className="shrink-0 rounded-full px-2 text-sm text-rose-700 hover:bg-rose-100/60"
+                    onClick={() => onDeleteGoal(goal.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
               {progress.total > 0 && (
                 <span className="shrink-0 text-xs font-light text-[rgba(53,57,74,0.72)]">
                   {progress.done}/{progress.total} milestones
                 </span>
               )}
             </div>
+
+            <div className="flex flex-col gap-1 text-xs font-light text-[rgba(53,57,74,0.78)]">
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 font-normal">Starting point:</span>
+                {onUpdateGoal ? (
+                  <EditableText
+                    value={goal.currentStanding}
+                    editing={editingStanding}
+                    onStartEdit={() => setEditingField({ goalId: goal.id, field: "currentStanding" })}
+                    onCommit={(next) => {
+                      setEditingField(null);
+                      onUpdateGoal(goal.id, { currentStanding: next });
+                    }}
+                    onCancel={() => setEditingField(null)}
+                    inputLabel="Edit starting point"
+                    className="min-w-0 flex-1"
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1">{goal.currentStanding}</span>
+                )}
+                {onUpdateGoal && !editingStanding && (
+                  <button
+                    type="button"
+                    aria-label="Edit starting point"
+                    className={EDIT_BUTTON_CLASS}
+                    onClick={() => setEditingField({ goalId: goal.id, field: "currentStanding" })}
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 font-normal">Timeframe:</span>
+                {onUpdateGoal ? (
+                  <EditableText
+                    value={goal.targetTimeframe}
+                    editing={editingTimeframe}
+                    onStartEdit={() => setEditingField({ goalId: goal.id, field: "targetTimeframe" })}
+                    onCommit={(next) => {
+                      setEditingField(null);
+                      onUpdateGoal(goal.id, { targetTimeframe: next });
+                    }}
+                    onCancel={() => setEditingField(null)}
+                    inputLabel="Edit timeframe"
+                    className="min-w-0 flex-1"
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1">{goal.targetTimeframe}</span>
+                )}
+                {onUpdateGoal && !editingTimeframe && (
+                  <button
+                    type="button"
+                    aria-label="Edit timeframe"
+                    className={EDIT_BUTTON_CLASS}
+                    onClick={() => setEditingField({ goalId: goal.id, field: "targetTimeframe" })}
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
+            </div>
+
             {progress.total > 0 && (
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/30">
                 <div
@@ -170,14 +474,32 @@ export function GoalTimeline({
                     milestoneIndex={milestoneIndex}
                     prefersReducedMotion={prefersReducedMotion}
                     onToggleMilestone={onToggleMilestone}
+                    onUpdateMilestone={onUpdateMilestone}
+                    onDeleteMilestone={onDeleteMilestone}
                     now={now}
                   />
                 ))}
               </ol>
             )}
+            {onAddMilestone && (
+              <AddItemForm
+                label="Add milestone"
+                fieldLabel="New milestone title"
+                saveLabel="Save new milestone"
+                onAdd={(title) => onAddMilestone(goal.id, title)}
+              />
+            )}
           </section>
         );
       })}
+      {onAddGoal && (
+        <AddItemForm
+          label="Add a goal"
+          fieldLabel="New goal title"
+          saveLabel="Save new goal"
+          onAdd={onAddGoal}
+        />
+      )}
     </div>
   );
 }

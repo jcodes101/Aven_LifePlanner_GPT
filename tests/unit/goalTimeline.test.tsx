@@ -8,6 +8,8 @@ function baseGoal(overrides: Partial<Goal> = {}): Goal {
   return {
     id: "g1",
     title: "Become a registered nurse",
+    currentStanding: "Finished one semester of prereqs.",
+    targetTimeframe: "18 months.",
     conversationId: "c1",
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
@@ -27,13 +29,28 @@ describe("GoalTimeline", () => {
     ).toBeInTheDocument();
   });
 
-  test("renders each goal with its milestones, due labels, and progress", () => {
+  test("still offers 'Add a goal' in the empty state when onAddGoal is provided", () => {
+    const onAddGoal = jest.fn();
+    render(<GoalTimeline goals={[]} onAddGoal={onAddGoal} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add a goal" }));
+    fireEvent.change(screen.getByLabelText("New goal title"), {
+      target: { value: "Learn Spanish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new goal" }));
+
+    expect(onAddGoal).toHaveBeenCalledWith("Learn Spanish");
+  });
+
+  test("renders each goal with its milestones, due labels, progress, and the starting point/timeframe", () => {
     render(<GoalTimeline goals={[baseGoal()]} now={NOW} />);
     expect(screen.getByText("Become a registered nurse")).toBeInTheDocument();
     expect(screen.getByText("Finish prerequisite courses")).toBeInTheDocument();
     expect(screen.getByText("Apply to nursing programs")).toBeInTheDocument();
     expect(screen.getByText("No date set")).toBeInTheDocument();
     expect(screen.getByText("0/2 milestones")).toBeInTheDocument();
+    expect(screen.getByText(/Finished one semester of prereqs\./)).toBeInTheDocument();
+    expect(screen.getByText(/18 months\./)).toBeInTheDocument();
   });
 
   test("renders a checkbox for each milestone when onToggleMilestone is provided", () => {
@@ -89,6 +106,93 @@ describe("GoalTimeline", () => {
     rerender(<GoalTimeline goals={[completed]} onToggleMilestone={onToggleMilestone} now={NOW} />);
 
     expect(screen.getByText(/goal complete/i)).toBeInTheDocument();
+  });
+
+  test("editing a goal's title commits via onUpdateGoal on blur", () => {
+    const onUpdateGoal = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onUpdateGoal={onUpdateGoal} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit goal title" }));
+    const input = screen.getByDisplayValue("Become a registered nurse");
+    fireEvent.change(input, { target: { value: "Become an RN" } });
+    fireEvent.blur(input);
+
+    expect(onUpdateGoal).toHaveBeenCalledWith("g1", { title: "Become an RN" });
+  });
+
+  test("does not render edit controls when the edit callbacks are omitted", () => {
+    render(<GoalTimeline goals={[baseGoal()]} now={NOW} />);
+    expect(screen.queryByRole("button", { name: "Edit goal title" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete goal/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add milestone/i })).not.toBeInTheDocument();
+  });
+
+  test("editing a milestone's title commits via onUpdateMilestone on blur", () => {
+    const onUpdateMilestone = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onUpdateMilestone={onUpdateMilestone} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit milestone: Finish prerequisite courses" }));
+    const input = screen.getByDisplayValue("Finish prerequisite courses");
+    fireEvent.change(input, { target: { value: "Finish all prereqs" } });
+    fireEvent.blur(input);
+
+    expect(onUpdateMilestone).toHaveBeenCalledWith("g1", "m1", { title: "Finish all prereqs" });
+  });
+
+  test("editing the starting point commits via onUpdateGoal on blur", () => {
+    const onUpdateGoal = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onUpdateGoal={onUpdateGoal} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit starting point" }));
+    const input = screen.getByDisplayValue("Finished one semester of prereqs.");
+    fireEvent.change(input, { target: { value: "Already a CNA." } });
+    fireEvent.blur(input);
+
+    expect(onUpdateGoal).toHaveBeenCalledWith("g1", { currentStanding: "Already a CNA." });
+  });
+
+  test("deleting a milestone calls onDeleteMilestone", () => {
+    const onDeleteMilestone = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onDeleteMilestone={onDeleteMilestone} now={NOW} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete milestone: Finish prerequisite courses" }),
+    );
+    expect(onDeleteMilestone).toHaveBeenCalledWith("g1", "m1");
+  });
+
+  test("adding a milestone calls onAddMilestone with the typed title", () => {
+    const onAddMilestone = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onAddMilestone={onAddMilestone} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
+    fireEvent.change(screen.getByLabelText("New milestone title"), {
+      target: { value: "Pass the NCLEX" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new milestone" }));
+
+    expect(onAddMilestone).toHaveBeenCalledWith("g1", "Pass the NCLEX");
+  });
+
+  test("deleting a goal calls onDeleteGoal", () => {
+    const onDeleteGoal = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onDeleteGoal={onDeleteGoal} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete goal: Become a registered nurse" }));
+    expect(onDeleteGoal).toHaveBeenCalledWith("g1");
+  });
+
+  test("adding a goal calls onAddGoal with the typed title", () => {
+    const onAddGoal = jest.fn();
+    render(<GoalTimeline goals={[baseGoal()]} onAddGoal={onAddGoal} now={NOW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add a goal" }));
+    fireEvent.change(screen.getByLabelText("New goal title"), {
+      target: { value: "Learn Spanish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new goal" }));
+
+    expect(onAddGoal).toHaveBeenCalledWith("Learn Spanish");
   });
 
   test("does not show the completion message for a goal that is already complete on first render", () => {
