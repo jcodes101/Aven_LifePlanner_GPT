@@ -111,6 +111,50 @@ describe("Gemini provider", () => {
     });
   });
 
+  test("sends tools and forces the named function when forceTool is set", async () => {
+    const fetchImpl = jest.fn(async () =>
+      geminiReply([{ functionCall: { name: "save_goals", args: { goals: [] } } }]),
+    );
+    const provider = providerWith(fetchImpl, null);
+
+    await provider.complete({
+      ...request,
+      tools: [{ name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } }],
+      forceTool: "save_goals",
+    });
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body as string);
+    expect(body.tools).toEqual([
+      {
+        functionDeclarations: [
+          { name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } },
+        ],
+      },
+    ]);
+    expect(body.toolConfig).toEqual({
+      functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["save_goals"] },
+    });
+  });
+
+  test("returns a toolCall instead of throwing, even though there is no text", async () => {
+    const fetchImpl = jest.fn(async () =>
+      geminiReply([{ functionCall: { name: "save_goals", args: { goals: [{ title: "Become a nurse" }] } } }]),
+    );
+    const provider = providerWith(fetchImpl, null);
+
+    const result = await provider.complete({
+      ...request,
+      tools: [{ name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } }],
+      forceTool: "save_goals",
+    });
+
+    expect(result.toolCall).toEqual({
+      name: "save_goals",
+      arguments: { goals: [{ title: "Become a nurse" }] },
+    });
+    expect(result.content).toBe("");
+  });
+
   test("omits thinkingConfig when no level is set and accepts models/ prefixes", async () => {
     const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }], { modelVersion: undefined }));
     const provider = createGeminiProvider({
