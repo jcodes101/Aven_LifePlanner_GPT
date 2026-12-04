@@ -15,6 +15,7 @@ import { WELLNESS_PROMPT_VERSION, buildWellnessSystemPrompt } from "./prompts/we
 import {
   GOAL_EXTRACTION_PROMPT_VERSION,
   GOAL_EXTRACTION_SYSTEM_PROMPT,
+  SAVE_GOALS_TOOL,
 } from "./prompts/goalExtraction.ts";
 import { createRateLimiter } from "./rateLimit.ts";
 import { validateLifePlanningRequest, type ChatMode } from "./validation.ts";
@@ -450,10 +451,16 @@ export function createApp({
         ],
         maxOutputTokens: config.ai.maxOutputTokens,
         signal: controller.signal,
-        responseFormat: "json",
+        tools: [SAVE_GOALS_TOOL],
+        forceTool: "save_goals",
       });
 
-      const goals = parseGoalsJson(result.content);
+      // Prefer the forced tool call (Gemini); fall back to free-text
+      // parsing for providers that don't support function calling yet.
+      const goals =
+        result.toolCall?.name === "save_goals"
+          ? parseGoalsJson(JSON.stringify(result.toolCall.arguments))
+          : parseGoalsJson(result.content);
       if (!goals) {
         throw new HttpError(
           502,

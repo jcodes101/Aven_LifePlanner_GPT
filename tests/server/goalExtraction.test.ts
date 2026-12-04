@@ -144,10 +144,50 @@ describe("POST /api/life-planning/goals", () => {
     expect(request.messages[0].content).toContain("Return ONLY valid JSON");
   });
 
-  test("asks the provider to force JSON output, not just a prompt instruction", async () => {
+  test("declares and forces the save_goals tool instead of relying on responseFormat", async () => {
     await start();
     await post(validBody);
     const request = provider.complete.mock.calls[0][0] as CompletionRequest;
-    expect(request.responseFormat).toBe("json");
+    expect(request.forceTool).toBe("save_goals");
+    expect(request.tools).toEqual([
+      expect.objectContaining({ name: "save_goals" }),
+    ]);
+    expect(request.responseFormat).toBeUndefined();
+  });
+
+  test("reads goals from a forced tool call instead of parsing free text", async () => {
+    provider.complete.mockResolvedValueOnce({
+      content: "",
+      model: "test-model",
+      finishReason: "STOP",
+      toolCall: {
+        name: "save_goals",
+        arguments: {
+          goals: [
+            {
+              title: "Become a registered nurse",
+              milestones: [{ title: "Finish prerequisite courses", targetDate: "2027-05-01" }],
+            },
+          ],
+        },
+      },
+    });
+    await start();
+    const response = await post(validBody);
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.goals[0].title).toBe("Become a registered nurse");
+    expect(body.goals[0].milestones[0].targetDate).toBe("2027-05-01");
+  });
+
+  test("falls back to parsing result.content when there is no tool call (e.g. OpenAI)", async () => {
+    // The default beforeEach mock already returns only `content`, no
+    // `toolCall` — this is the existing "returns structured goals..." test's
+    // exact setup, re-asserted here to make the fallback path explicit.
+    await start();
+    const response = await post(validBody);
+    expect(response.status).toBe(200);
+    expect((await response.json()).goals).toHaveLength(1);
   });
 });
