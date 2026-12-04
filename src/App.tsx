@@ -45,7 +45,7 @@ type ChatError = {
 };
 
 const ATTACHMENTS_NOT_READ_NOTICE =
-  "Life Planning AI can't read attachments yet. Only the file names are shared with it.";
+  "Aven can't read attachments yet. Only the file names are shared with it.";
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & {
   isFinal: boolean;

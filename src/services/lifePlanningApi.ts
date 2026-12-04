@@ -91,7 +91,7 @@ function errorFromStatus(status: number, code: unknown, message: unknown) {
   if (code === "ai_not_configured") {
     return new LifePlanningApiError(
       "not_configured",
-      "Life Planning AI isn't set up on the server yet, so no reply was generated.",
+      "Aven's AI isn't set up on the server yet, so no reply was generated.",
     );
   }
   if (code === "ai_blocked") {
@@ -120,7 +120,7 @@ function errorFromStatus(status: number, code: unknown, message: unknown) {
   }
   return new LifePlanningApiError(
     "server",
-    "Aven's Life Planning service ran into a problem. Please try again.",
+    "Aven's AI service ran into a problem. Please try again.",
   );
 }
 
@@ -145,7 +145,7 @@ export async function sendLifePlanningMessage(
   if (!endpoint) {
     throw new LifePlanningApiError(
       "not_configured",
-      "Life Planning AI isn't connected in this version of Aven yet, so no reply was generated.",
+      "Aven's AI isn't connected in this version of the app yet, so no reply was generated.",
     );
   }
 
@@ -187,7 +187,7 @@ export async function sendLifePlanningMessage(
       }
       throw new LifePlanningApiError(
         "network",
-        "Couldn't reach Aven's Life Planning service. Check your connection and try again.",
+        "Couldn't reach Aven's AI service. Check your connection and try again.",
       );
     }
 

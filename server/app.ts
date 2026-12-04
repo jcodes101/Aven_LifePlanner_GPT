@@ -334,7 +334,7 @@ export function createApp({
       throw new HttpError(
         503,
         "ai_not_configured",
-        "Life Planning AI is not configured on this server yet.",
+        "Aven's AI is not configured on this server yet.",
       );
     }
 

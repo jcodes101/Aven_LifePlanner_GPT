@@ -175,7 +175,7 @@ describe("Life Planning AI chat", () => {
     await flush();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Life Planning AI isn't set up on the server yet, so no reply was generated.",
+      "Aven's AI isn't set up on the server yet, so no reply was generated.",
     );
     expect(screen.getAllByText(/Plan my year/)).toHaveLength(1);
   });
@@ -258,7 +258,7 @@ describe("Life Planning AI chat", () => {
       target: { files: [new File(["pdf"], "resume.pdf", { type: "application/pdf" })] },
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Life Planning AI can't read attachments yet.",
+      "Aven can't read attachments yet.",
     );
 
     send("Review my resume");
