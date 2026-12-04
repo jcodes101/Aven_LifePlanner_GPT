@@ -77,6 +77,12 @@ export function PlanModal({
       setStatus("idle");
       return;
     }
+    // PlanModal is mounted once per app session with no `key`, so refs
+    // persist across conversation switches. Reset the "which extraction is
+    // local-only" tracking whenever the modal opens, so a stale id from a
+    // previous conversation's extraction can never suppress live updates
+    // for a different conversation's saved goals.
+    pendingExtractionIds.current = null;
     if (savedGoals.length > 0) {
       setGoals(savedGoals);
       setStatus("success");

@@ -206,6 +206,103 @@ describe("PlanModal", () => {
     expect(screen.getByText("1/2 milestones")).toBeInTheDocument();
   });
 
+  test("reflects a live milestone toggle for a different conversation after an earlier extraction elsewhere", async () => {
+    // PlanModal is mounted once in App.tsx (no `key`), so any ref state it
+    // keeps persists across conversation switches. This reproduces: extract
+    // a plan in conversation A, close, open a DIFFERENT conversation B's
+    // plan (which already has its own saved goals), and confirm toggling a
+    // milestone there updates live, without closing/reopening again.
+    globalThis.fetch = jest.fn(async () =>
+      jsonResponse(200, { goals: [{ id: "a1", title: "Conversation A goal", milestones: [] }] }),
+    ) as unknown as typeof fetch;
+
+    const conversationBGoals: Goal[] = [
+      {
+        id: "b1",
+        title: "Become a nurse",
+        conversationId: "conv-b",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [
+          { id: "m1", title: "Finish prereqs", targetDate: null, done: false },
+          { id: "m2", title: "Apply to programs", targetDate: null, done: false },
+        ],
+      },
+    ];
+
+    function Harness() {
+      const [conversationId, setConversationId] = useState("conv-a");
+      const [open, setOpen] = useState(true);
+      const [goalsByConversation, setGoalsByConversation] = useState<Record<string, Goal[]>>({
+        "conv-a": [],
+        "conv-b": conversationBGoals,
+      });
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>
+            test-close
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setConversationId("conv-b");
+              setOpen(true);
+            }}
+          >
+            test-open-conv-b
+          </button>
+          <PlanModal
+            open={open}
+            conversationId={conversationId}
+            apiMessages={apiMessages}
+            savedGoals={goalsByConversation[conversationId] ?? []}
+            onExtracted={(extracted) =>
+              setGoalsByConversation((current) => ({ ...current, [conversationId]: extracted }))
+            }
+            onToggleMilestone={(goalId, milestoneId) =>
+              setGoalsByConversation((current) => ({
+                ...current,
+                [conversationId]: (current[conversationId] ?? []).map((goal) =>
+                  goal.id !== goalId
+                    ? goal
+                    : {
+                        ...goal,
+                        milestones: goal.milestones.map((milestone) =>
+                          milestone.id === milestoneId
+                            ? { ...milestone, done: !milestone.done }
+                            : milestone,
+                        ),
+                      },
+                ),
+              }))
+            }
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    await flush();
+    // Extraction ran for conv-a, populating PlanModal's pendingExtractionIds.
+    expect(screen.getByText("Conversation A goal")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "test-close" }));
+    fireEvent.click(screen.getByRole("button", { name: "test-open-conv-b" }));
+    await flush();
+
+    expect(screen.getByText("0/2 milestones")).toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: "Finish prereqs" });
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+    await flush();
+
+    expect(screen.getByRole("checkbox", { name: "Finish prereqs" })).toBeChecked();
+    expect(screen.getByText("1/2 milestones")).toBeInTheDocument();
+  });
+
   test("shows a retryable error on failure", async () => {
     globalThis.fetch = jest
       .fn()
