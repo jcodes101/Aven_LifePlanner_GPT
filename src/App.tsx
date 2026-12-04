@@ -780,6 +780,7 @@ function App() {
         : null;
   const notices = [
     ...(chats.storageNotice ? [chats.storageNotice] : []),
+    ...(goals.storageNotice ? [goals.storageNotice] : []),
     ...(attachments.length > 0 ? [ATTACHMENTS_NOT_READ_NOTICE] : []),
   ];
 

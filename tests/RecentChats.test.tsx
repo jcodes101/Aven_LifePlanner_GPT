@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "../src/App";
 import { storageKeyFor } from "../src/services/conversationStore";
+import { storageKeyForGoals } from "../src/services/goalStore";
 import type { Conversation } from "../src/types";
 
 async function flush() {
@@ -266,6 +267,15 @@ describe("Recent Chats modal", () => {
 
     await sendMockMessage("Fresh start");
     expect(within(openRecentChats()).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  test("surfaces a goal-storage notice when saved goals are corrupted", async () => {
+    window.localStorage.setItem(storageKeyForGoals("planner"), "%%%not-json");
+    await enterApp();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Some saved goals were unreadable",
+    );
   });
 
   test("warns when a chat cannot be saved", async () => {
