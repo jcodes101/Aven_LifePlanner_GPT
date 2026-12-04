@@ -71,8 +71,19 @@ export type GoalMilestone = {
 export type Goal = {
   id: string;
   title: string;
+  currentStanding: string;
+  targetTimeframe: string;
   milestones: GoalMilestone[];
 };
+
+const GOAL_TEXT_FIELD_MAX_CHARS = 200;
+const DEFAULT_GOAL_TEXT_FIELD = "Not specified";
+
+function sanitizeGoalTextField(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_GOAL_TEXT_FIELD;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, GOAL_TEXT_FIELD_MAX_CHARS) : DEFAULT_GOAL_TEXT_FIELD;
+}
 
 function stripCodeFence(text: string): string {
   const trimmed = text.trim();
@@ -124,7 +135,13 @@ export function parseGoalsJson(raw: string): Goal[] | null {
       }
     }
 
-    goals.push({ id: randomUUID(), title: title.trim().slice(0, 80), milestones });
+    goals.push({
+      id: randomUUID(),
+      title: title.trim().slice(0, 80),
+      currentStanding: sanitizeGoalTextField((rawGoal as { currentStanding?: unknown }).currentStanding),
+      targetTimeframe: sanitizeGoalTextField((rawGoal as { targetTimeframe?: unknown }).targetTimeframe),
+      milestones,
+    });
   }
   return goals;
 }

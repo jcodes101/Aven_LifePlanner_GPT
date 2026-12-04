@@ -185,6 +185,35 @@ describe("POST /api/life-planning/goals", () => {
     expect(request.responseFormat).toBeUndefined();
   });
 
+  test("requires currentStanding and targetTimeframe in the save_goals tool schema", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    const tool = request.tools?.[0] as { parameters: { properties: { goals: { items: { required: string[] } } } } };
+    expect(tool.parameters.properties.goals.items.required).toEqual(
+      expect.arrayContaining(["currentStanding", "targetTimeframe"]),
+    );
+  });
+
+  test("defaults currentStanding/targetTimeframe to 'Not specified' when the model omits them", async () => {
+    provider.complete.mockResolvedValueOnce({
+      content: "",
+      model: "test-model",
+      finishReason: "STOP",
+      toolCall: {
+        name: "save_goals",
+        arguments: {
+          goals: [{ title: "Become a nurse", milestones: [] }],
+        },
+      },
+    });
+    await start();
+    const response = await post(validBody);
+    const body = await response.json();
+    expect(body.goals[0].currentStanding).toBe("Not specified");
+    expect(body.goals[0].targetTimeframe).toBe("Not specified");
+  });
+
   test("reads goals from a forced tool call instead of parsing free text", async () => {
     provider.complete.mockResolvedValueOnce({
       content: "",
