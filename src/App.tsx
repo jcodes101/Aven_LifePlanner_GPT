@@ -33,6 +33,8 @@ import type {
   VoiceStatus,
 } from "./types";
 import { createId } from "./utils/conversations";
+import { backgroundLoopTransition } from "./utils/backgroundMotion";
+import { useTabVisible } from "./hooks/useTabVisible";
 
 type ChatError = {
   conversationId: string;
@@ -363,6 +365,7 @@ function AvenHome({
 
 function App() {
   const prefersReducedMotion = useReducedMotion();
+  const tabVisible = useTabVisible();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [screen, setScreen] = useState<"auth" | "intro" | "home" | "signout">(
@@ -803,32 +806,23 @@ function App() {
             exit={{ opacity: 0 }}
             transition={{
               opacity: { duration: 0.85 },
-              scale: prefersReducedMotion
-                ? { duration: 0 }
-                : { duration: 15, repeat: Infinity, ease: "easeInOut" },
+              scale: backgroundLoopTransition(15, {
+                reducedMotion: prefersReducedMotion ?? false,
+                paused: !tabVisible,
+              }),
             }}
           />
         </AnimatePresence>
         <motion.div
-          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,var(--env-glow)_0%,transparent_38%)] opacity-90 blur-[30px]"
+          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,var(--env-glow)_0%,transparent_38%),radial-gradient(circle_at_center,rgba(255,255,255,0.35)_0%,transparent_56%)] opacity-85 blur-[26px]"
           style={{
             ["--env-glow" as string]: MODE_THEMES[selectedMode].background.glow,
           }}
-          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.14, 1] }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: 18, repeat: Infinity, ease: "easeInOut" }
-          }
-        />
-        <motion.div
-          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.35)_0%,transparent_56%)] opacity-80 blur-[18px]"
-          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.08, 1] }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: 12, repeat: Infinity, ease: "easeInOut" }
-          }
+          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.12, 1] }}
+          transition={backgroundLoopTransition(16, {
+            reducedMotion: prefersReducedMotion ?? false,
+            paused: !tabVisible,
+          })}
         />
       </motion.div>
 
