@@ -1,19 +1,87 @@
 import { motion, useReducedMotion } from "framer-motion";
-import type { ExtractedGoal } from "../../types";
+import type { Goal, Milestone } from "../../types";
+import {
+  formatDueLabel,
+  goalProgress,
+  sortGoalsByUrgency,
+  sortMilestonesByUrgency,
+  urgencyFor,
+} from "../../utils/goalTimeline";
 
-function formatTargetDate(targetDate: string | null): string {
-  if (!targetDate) return "No date set";
-  const date = new Date(`${targetDate}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "No date set";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
+const URGENCY_CLASSES: Record<ReturnType<typeof urgencyFor>, string> = {
+  overdue: "text-rose-700",
+  soon: "text-amber-700",
+  future: "text-[rgba(53,57,74,0.72)]",
+  none: "text-[rgba(53,57,74,0.5)]",
+};
+
+function MilestoneRow({
+  goalId,
+  milestone,
+  goalIndex,
+  milestoneIndex,
+  prefersReducedMotion,
+  onToggleMilestone,
+  now,
+}: {
+  goalId: string;
+  milestone: Milestone;
+  goalIndex: number;
+  milestoneIndex: number;
+  prefersReducedMotion: boolean | null;
+  onToggleMilestone?: (goalId: string, milestoneId: string) => void;
+  now: Date;
+}) {
+  const urgency = urgencyFor(milestone, now);
+  const label = formatDueLabel(milestone, now);
+
+  return (
+    <motion.li
+      className="relative rounded-[14px] border border-white/40 bg-white/20 px-3.5 py-2.5"
+      initial={{ opacity: 0, x: prefersReducedMotion ? 0 : -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{
+        duration: prefersReducedMotion ? 0 : 0.3,
+        delay: prefersReducedMotion ? 0 : (goalIndex * 6 + milestoneIndex) * 0.04,
+      }}
+    >
+      <div className="flex items-start gap-2.5">
+        {onToggleMilestone && (
+          <input
+            type="checkbox"
+            role="checkbox"
+            aria-label={milestone.title}
+            checked={milestone.done}
+            onChange={() => onToggleMilestone(goalId, milestone.id)}
+            className="mt-0.5 h-4 w-4 shrink-0"
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <span
+            className={`m-0 block text-sm font-normal text-[rgba(33,36,51,0.9)] ${
+              milestone.done ? "line-through opacity-60" : ""
+            }`}
+          >
+            {milestone.title}
+          </span>
+          <time className={`m-0 block text-xs font-light ${URGENCY_CLASSES[urgency]}`}>
+            {label}
+          </time>
+        </div>
+      </div>
+    </motion.li>
+  );
 }
 
-export function GoalTimeline({ goals }: { goals: ExtractedGoal[] }) {
+export function GoalTimeline({
+  goals,
+  onToggleMilestone,
+  now = new Date(),
+}: {
+  goals: Goal[];
+  onToggleMilestone?: (goalId: string, milestoneId: string) => void;
+  now?: Date;
+}) {
   const prefersReducedMotion = useReducedMotion();
 
   if (goals.length === 0) {
@@ -25,44 +93,55 @@ export function GoalTimeline({ goals }: { goals: ExtractedGoal[] }) {
     );
   }
 
+  const sortedGoals = sortGoalsByUrgency(goals, now);
+
   return (
     <div className="flex flex-col gap-6" data-testid="goal-timeline">
-      {goals.map((goal, goalIndex) => (
-        <section key={goal.id} aria-label={goal.title} className="flex flex-col gap-3">
-          <h3 className="m-0 text-lg font-normal text-[rgba(33,36,51,0.92)]">
-            {goal.title}
-          </h3>
-          {goal.milestones.length === 0 ? (
-            <p className="m-0 text-sm font-light text-[rgba(53,57,74,0.72)]">
-              No milestones yet.
-            </p>
-          ) : (
-            <ol className="m-0 flex list-none flex-col gap-2 border-l border-white/50 pl-4">
-              {goal.milestones.map((milestone, milestoneIndex) => (
-                <motion.li
-                  key={milestone.id}
-                  className="relative rounded-[14px] border border-white/40 bg-white/20 px-3.5 py-2.5"
-                  initial={{ opacity: 0, x: prefersReducedMotion ? 0 : -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{
-                    duration: prefersReducedMotion ? 0 : 0.3,
-                    delay: prefersReducedMotion
-                      ? 0
-                      : (goalIndex * goal.milestones.length + milestoneIndex) * 0.04,
-                  }}
-                >
-                  <span className="m-0 block text-sm font-normal text-[rgba(33,36,51,0.9)]">
-                    {milestone.title}
-                  </span>
-                  <time className="m-0 block text-xs font-light text-[rgba(53,57,74,0.72)]">
-                    {formatTargetDate(milestone.targetDate)}
-                  </time>
-                </motion.li>
-              ))}
-            </ol>
-          )}
-        </section>
-      ))}
+      {sortedGoals.map((goal, goalIndex) => {
+        const progress = goalProgress(goal);
+        return (
+          <section key={goal.id} aria-label={goal.title} className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="m-0 text-lg font-normal text-[rgba(33,36,51,0.92)]">
+                {goal.title}
+              </h3>
+              {progress.total > 0 && (
+                <span className="shrink-0 text-xs font-light text-[rgba(53,57,74,0.72)]">
+                  {progress.done}/{progress.total} milestones
+                </span>
+              )}
+            </div>
+            {progress.total > 0 && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/30">
+                <div
+                  className="h-full rounded-full bg-emerald-500/70"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
+              </div>
+            )}
+            {goal.milestones.length === 0 ? (
+              <p className="m-0 text-sm font-light text-[rgba(53,57,74,0.72)]">
+                No milestones yet.
+              </p>
+            ) : (
+              <ol className="m-0 flex list-none flex-col gap-2 border-l border-white/50 pl-4">
+                {sortMilestonesByUrgency(goal.milestones, now).map((milestone, milestoneIndex) => (
+                  <MilestoneRow
+                    key={milestone.id}
+                    goalId={goal.id}
+                    milestone={milestone}
+                    goalIndex={goalIndex}
+                    milestoneIndex={milestoneIndex}
+                    prefersReducedMotion={prefersReducedMotion}
+                    onToggleMilestone={onToggleMilestone}
+                    now={now}
+                  />
+                ))}
+              </ol>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
