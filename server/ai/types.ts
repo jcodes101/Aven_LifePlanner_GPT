@@ -7,6 +7,15 @@ export type ProviderMessage = {
   content: string;
 };
 
+// A provider-agnostic function declaration. Only Gemini uses this today;
+// OpenAI's provider ignores tools/forceTool entirely (same pattern already
+// used for thinkingLevel/responseFormat).
+export type ToolDefinition = {
+  name: string;
+  description: string;
+  parameters: object; // JSON Schema (OpenAPI subset), e.g. Gemini's `parameters` field
+};
+
 export type CompletionRequest = {
   messages: ProviderMessage[];
   maxOutputTokens: number;
@@ -17,12 +26,21 @@ export type CompletionRequest = {
   // Forces the provider to return parseable JSON (Gemini only) instead of
   // relying on a prompt instruction a smaller model may not follow exactly.
   responseFormat?: "json";
+  // Declares functions the model may call. Only meaningful together with a
+  // provider that supports function calling (Gemini).
+  tools?: ToolDefinition[];
+  // Forces the named tool to be called instead of a free-text reply — the
+  // model physically cannot respond with prose when this is set.
+  forceTool?: string;
 };
 
 export type CompletionResult = {
   content: string;
   model: string;
   finishReason: string | null;
+  // Present when the provider executed a forced/offered function call
+  // instead of (or alongside) returning text.
+  toolCall?: { name: string; arguments: unknown };
 };
 
 export interface AIProvider {
