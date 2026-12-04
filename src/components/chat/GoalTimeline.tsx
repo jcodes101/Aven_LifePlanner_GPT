@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import type { Goal, Milestone } from "../../types";
 import {
   formatDueLabel,
@@ -83,6 +84,23 @@ export function GoalTimeline({
   now?: Date;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const sortedGoals = sortGoalsByUrgency(goals, now);
+
+  const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
+  const previouslyComplete = useRef(new Set<string>());
+
+  useEffect(() => {
+    for (const goal of sortedGoals) {
+      const progress = goalProgress(goal);
+      const isComplete = progress.total > 0 && progress.done === progress.total;
+      const wasComplete = previouslyComplete.current.has(goal.id);
+      if (isComplete && !wasComplete) {
+        setJustCompletedId(goal.id);
+      }
+      if (isComplete) previouslyComplete.current.add(goal.id);
+      else previouslyComplete.current.delete(goal.id);
+    }
+  }, [sortedGoals]);
 
   if (goals.length === 0) {
     return (
@@ -92,8 +110,6 @@ export function GoalTimeline({
       </p>
     );
   }
-
-  const sortedGoals = sortGoalsByUrgency(goals, now);
 
   return (
     <div className="flex flex-col gap-6" data-testid="goal-timeline">
@@ -118,6 +134,23 @@ export function GoalTimeline({
                   style={{ width: `${(progress.done / progress.total) * 100}%` }}
                 />
               </div>
+            )}
+            {justCompletedId === goal.id && (
+              <motion.p
+                className="m-0 text-sm font-normal text-emerald-700"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
+                onAnimationComplete={() => {
+                  if (!prefersReducedMotion) {
+                    window.setTimeout(() => setJustCompletedId(null), 1800);
+                  } else {
+                    setJustCompletedId(null);
+                  }
+                }}
+              >
+                🎉 Goal complete!
+              </motion.p>
             )}
             {goal.milestones.length === 0 ? (
               <p className="m-0 text-sm font-light text-[rgba(53,57,74,0.72)]">

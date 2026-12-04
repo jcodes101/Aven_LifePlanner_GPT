@@ -70,4 +70,24 @@ describe("GoalTimeline", () => {
     render(<GoalTimeline goals={[baseGoal({ milestones: [] })]} now={NOW} />);
     expect(screen.getByText("No milestones yet.")).toBeInTheDocument();
   });
+
+  test("shows a brief completion message when a goal's last milestone is checked off", () => {
+    const onToggleMilestone = jest.fn();
+    const almostDone = baseGoal({
+      milestones: [
+        { id: "m1", title: "Step one", targetDate: null, done: true },
+        { id: "m2", title: "Step two", targetDate: null, done: false },
+      ],
+    });
+
+    const { rerender } = render(
+      <GoalTimeline goals={[almostDone]} onToggleMilestone={onToggleMilestone} now={NOW} />,
+    );
+    expect(screen.queryByText(/goal complete/i)).not.toBeInTheDocument();
+
+    const completed = { ...almostDone, milestones: almostDone.milestones.map((m) => ({ ...m, done: true })) };
+    rerender(<GoalTimeline goals={[completed]} onToggleMilestone={onToggleMilestone} now={NOW} />);
+
+    expect(screen.getByText(/goal complete/i)).toBeInTheDocument();
+  });
 });
