@@ -34,7 +34,18 @@ export const GOAL_STORAGE_LIMITS = {
   maxMilestonesPerGoal: 6,
   maxTitleChars: 80,
   maxMilestoneTitleChars: 100,
+  maxTextFieldChars: 200,
 } as const;
+
+const DEFAULT_GOAL_TEXT_FIELD = "Not specified";
+
+// Goals saved before currentStanding/targetTimeframe existed won't have
+// them in storage, so this defaults rather than rejecting the whole goal.
+function sanitizeGoalTextField(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_GOAL_TEXT_FIELD;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, GOAL_STORAGE_LIMITS.maxTextFieldChars) : DEFAULT_GOAL_TEXT_FIELD;
+}
 
 type StoredEnvelope = {
   version: number;
@@ -88,6 +99,8 @@ export function sanitizeGoal(raw: unknown): Goal | null {
   return {
     id: raw.id,
     title: raw.title.trim().slice(0, GOAL_STORAGE_LIMITS.maxTitleChars),
+    currentStanding: sanitizeGoalTextField((raw as { currentStanding?: unknown }).currentStanding),
+    targetTimeframe: sanitizeGoalTextField((raw as { targetTimeframe?: unknown }).targetTimeframe),
     conversationId: raw.conversationId,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

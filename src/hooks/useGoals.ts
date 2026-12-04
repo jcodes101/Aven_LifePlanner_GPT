@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GoalStorageError, type GoalStore } from "../services/goalStore";
-import type { Goal } from "../types";
+import type { Goal, Milestone } from "../types";
+import { createId } from "../utils/conversations";
 import { mergeGoals } from "../utils/goals";
 
 // Mirrors useConversations.ts exactly: owns the in-memory list and
@@ -101,6 +102,83 @@ export function useGoals() {
     );
   }, []);
 
+  const updateGoal = useCallback(
+    (goalId: string, patch: Partial<Pick<Goal, "title" | "currentStanding" | "targetTimeframe">>) => {
+      setGoals((current) =>
+        current.map((goal) => {
+          if (goal.id !== goalId) return goal;
+          unsavedIds.current.add(goal.id);
+          return { ...goal, ...patch, updatedAt: new Date().toISOString() };
+        }),
+      );
+    },
+    [],
+  );
+
+  const addMilestone = useCallback((goalId: string, title: string) => {
+    setGoals((current) =>
+      current.map((goal) => {
+        if (goal.id !== goalId) return goal;
+        unsavedIds.current.add(goal.id);
+        const milestone: Milestone = { id: createId(), title, targetDate: null, done: false };
+        return {
+          ...goal,
+          updatedAt: new Date().toISOString(),
+          milestones: [...goal.milestones, milestone],
+        };
+      }),
+    );
+  }, []);
+
+  const updateMilestone = useCallback(
+    (goalId: string, milestoneId: string, patch: Partial<Pick<Milestone, "title" | "targetDate">>) => {
+      setGoals((current) =>
+        current.map((goal) => {
+          if (goal.id !== goalId) return goal;
+          unsavedIds.current.add(goal.id);
+          return {
+            ...goal,
+            updatedAt: new Date().toISOString(),
+            milestones: goal.milestones.map((milestone) =>
+              milestone.id === milestoneId ? { ...milestone, ...patch } : milestone,
+            ),
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const deleteMilestone = useCallback((goalId: string, milestoneId: string) => {
+    setGoals((current) =>
+      current.map((goal) => {
+        if (goal.id !== goalId) return goal;
+        unsavedIds.current.add(goal.id);
+        return {
+          ...goal,
+          updatedAt: new Date().toISOString(),
+          milestones: goal.milestones.filter((milestone) => milestone.id !== milestoneId),
+        };
+      }),
+    );
+  }, []);
+
+  const addGoal = useCallback((conversationId: string, title: string) => {
+    const now = new Date().toISOString();
+    const goal: Goal = {
+      id: createId(),
+      title,
+      currentStanding: "Not specified",
+      targetTimeframe: "Not specified",
+      conversationId,
+      createdAt: now,
+      updatedAt: now,
+      milestones: [],
+    };
+    unsavedIds.current.add(goal.id);
+    setGoals((current) => mergeGoals([goal], current));
+  }, []);
+
   const deleteGoal = useCallback((goalId: string) => {
     setGoals((current) => current.filter((goal) => goal.id !== goalId));
     store.current?.remove(goalId).catch(() => {
@@ -122,6 +200,11 @@ export function useGoals() {
     closeStore,
     saveGoals,
     toggleMilestone,
+    updateGoal,
+    addMilestone,
+    updateMilestone,
+    deleteMilestone,
+    addGoal,
     deleteGoal,
   };
 }

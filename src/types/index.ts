@@ -40,6 +40,8 @@ export type ExtractedMilestone = {
 export type ExtractedGoal = {
   id: string;
   title: string;
+  currentStanding: string;
+  targetTimeframe: string;
   milestones: ExtractedMilestone[];
 };
 
@@ -51,6 +53,8 @@ export type Milestone = ExtractedMilestone & { done: boolean };
 export type Goal = {
   id: string;
   title: string;
+  currentStanding: string;
+  targetTimeframe: string;
   milestones: Milestone[];
   conversationId: string;
   createdAt: string;

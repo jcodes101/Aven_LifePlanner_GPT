@@ -6,12 +6,16 @@ describe("toPersistedGoal", () => {
     const extracted: ExtractedGoal = {
       id: "g1",
       title: "Become a nurse",
+      currentStanding: "Finished one semester of prereqs.",
+      targetTimeframe: "18 months.",
       milestones: [{ id: "m1", title: "Finish prereqs", targetDate: "2027-05-01" }],
     };
 
     expect(toPersistedGoal(extracted, "conv-1", "2026-12-01T00:00:00.000Z")).toEqual({
       id: "g1",
       title: "Become a nurse",
+      currentStanding: "Finished one semester of prereqs.",
+      targetTimeframe: "18 months.",
       conversationId: "conv-1",
       createdAt: "2026-12-01T00:00:00.000Z",
       updatedAt: "2026-12-01T00:00:00.000Z",
@@ -26,6 +30,8 @@ describe("mergeGoals", () => {
   const base = (overrides: Partial<Goal> = {}): Goal => ({
     id: "g1",
     title: "Become a nurse",
+    currentStanding: "Not specified",
+    targetTimeframe: "Not specified",
     conversationId: "conv-1",
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",

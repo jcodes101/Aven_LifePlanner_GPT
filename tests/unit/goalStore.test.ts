@@ -10,6 +10,8 @@ function makeGoal(overrides: Partial<Goal> = {}): Goal {
   return {
     id: "g1",
     title: "Become a nurse",
+    currentStanding: "Not specified",
+    targetTimeframe: "Not specified",
     conversationId: "conv-1",
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
@@ -43,6 +45,16 @@ describe("sanitizeGoal", () => {
     expect(sanitizeGoal({ ...makeGoal(), id: "" })).toBeNull();
     expect(sanitizeGoal({ ...makeGoal(), createdAt: "not a date" })).toBeNull();
     expect(sanitizeGoal({ ...makeGoal(), milestones: "nope" })).toBeNull();
+  });
+
+  test("defaults currentStanding/targetTimeframe to 'Not specified' for goals saved before this field existed", () => {
+    const raw = makeGoal();
+    // @ts-expect-error -- simulating a pre-upgrade stored record
+    delete raw.currentStanding;
+    // @ts-expect-error -- simulating a pre-upgrade stored record
+    delete raw.targetTimeframe;
+    expect(sanitizeGoal(raw)?.currentStanding).toBe("Not specified");
+    expect(sanitizeGoal(raw)?.targetTimeframe).toBe("Not specified");
   });
 
   test("defaults a missing milestone 'done' flag to false", () => {

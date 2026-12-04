@@ -10,6 +10,8 @@ export function toPersistedGoal(
   return {
     id: extracted.id,
     title: extracted.title,
+    currentStanding: extracted.currentStanding,
+    targetTimeframe: extracted.targetTimeframe,
     conversationId,
     createdAt: now,
     updatedAt: now,
