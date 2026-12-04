@@ -88,13 +88,16 @@ export function GoalTimeline({
 
   const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
   const previouslyComplete = useRef(new Set<string>());
+  const isFirstRun = useRef(true);
 
   useEffect(() => {
+    const firstRun = isFirstRun.current;
+    isFirstRun.current = false;
     for (const goal of sortedGoals) {
       const progress = goalProgress(goal);
       const isComplete = progress.total > 0 && progress.done === progress.total;
       const wasComplete = previouslyComplete.current.has(goal.id);
-      if (isComplete && !wasComplete) {
+      if (isComplete && !wasComplete && !firstRun) {
         setJustCompletedId(goal.id);
       }
       if (isComplete) previouslyComplete.current.add(goal.id);

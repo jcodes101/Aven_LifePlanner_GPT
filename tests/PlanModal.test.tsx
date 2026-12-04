@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { useState } from "react";
 import { PlanModal } from "../src/components/chat/PlanModal";
 import type { Goal } from "../src/types";
 
@@ -140,6 +141,69 @@ describe("PlanModal", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Finish prereqs" }));
     expect(onToggleMilestone).toHaveBeenCalledWith("g1", "m1");
+  });
+
+  test("reflects a live milestone toggle from the goal store without closing the modal", async () => {
+    const initialGoals: Goal[] = [
+      {
+        id: "g1",
+        title: "Become a nurse",
+        conversationId: "conv-1",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [
+          { id: "m1", title: "Finish prereqs", targetDate: null, done: false },
+          { id: "m2", title: "Apply to programs", targetDate: null, done: false },
+        ],
+      },
+    ];
+    globalThis.fetch = jest.fn() as unknown as typeof fetch;
+
+    // Mirrors how App.tsx wires useGoals: toggling a milestone updates the
+    // goal store's state, which flows back into PlanModal as a new
+    // `savedGoals` prop while the modal stays open.
+    function Harness() {
+      const [goals, setGoals] = useState(initialGoals);
+      return (
+        <PlanModal
+          open
+          conversationId="conv-1"
+          apiMessages={apiMessages}
+          savedGoals={goals}
+          onExtracted={jest.fn()}
+          onToggleMilestone={(goalId, milestoneId) => {
+            setGoals((current) =>
+              current.map((goal) =>
+                goal.id !== goalId
+                  ? goal
+                  : {
+                      ...goal,
+                      milestones: goal.milestones.map((milestone) =>
+                        milestone.id === milestoneId
+                          ? { ...milestone, done: !milestone.done }
+                          : milestone,
+                      ),
+                    },
+              ),
+            );
+          }}
+          onClose={jest.fn()}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await flush();
+
+    expect(screen.getByText("0/2 milestones")).toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: "Finish prereqs" });
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+    await flush();
+
+    expect(screen.getByRole("checkbox", { name: "Finish prereqs" })).toBeChecked();
+    expect(screen.getByText("1/2 milestones")).toBeInTheDocument();
   });
 
   test("shows a retryable error on failure", async () => {

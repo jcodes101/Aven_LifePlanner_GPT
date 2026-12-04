@@ -90,4 +90,17 @@ describe("GoalTimeline", () => {
 
     expect(screen.getByText(/goal complete/i)).toBeInTheDocument();
   });
+
+  test("does not show the completion message for a goal that is already complete on first render", () => {
+    const alreadyDone = baseGoal({
+      milestones: [
+        { id: "m1", title: "Step one", targetDate: null, done: true },
+        { id: "m2", title: "Step two", targetDate: null, done: true },
+      ],
+    });
+
+    render(<GoalTimeline goals={[alreadyDone]} now={NOW} />);
+
+    expect(screen.queryByText(/goal complete/i)).not.toBeInTheDocument();
+  });
 });

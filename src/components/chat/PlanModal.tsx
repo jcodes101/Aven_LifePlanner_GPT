@@ -45,6 +45,12 @@ export function PlanModal({
   const [goals, setGoals] = useState<Goal[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
+  // Ids from the most recent local extraction that haven't yet shown up in
+  // the live `savedGoals` prop (the parent re-renders with them once
+  // `onExtracted` -> saveGoals finishes, but that isn't synchronous). Until
+  // then we keep rendering the local `goals` snapshot instead of stale
+  // savedGoals.
+  const pendingExtractionIds = useRef<string[] | null>(null);
 
   const extract = (signal?: AbortSignal) => {
     setStatus("loading");
@@ -56,6 +62,7 @@ export function PlanModal({
         const converted = result.map((goal) => toPersistedGoal(goal, conversationId ?? "", now));
         setGoals(converted);
         setStatus("success");
+        pendingExtractionIds.current = converted.map((goal) => goal.id);
         onExtracted(converted);
       })
       .catch((error: unknown) => {
@@ -86,6 +93,20 @@ export function PlanModal({
   useEffect(() => {
     if (open) closeButton.current?.focus();
   }, [open]);
+
+  // While the modal is open and showing saved goals, reflect live updates
+  // from the goal store (e.g. a milestone toggle) instead of the stale
+  // snapshot captured when the modal opened. The local `goals` state still
+  // matters right after a fresh extraction (before the parent has
+  // re-rendered with the new savedGoals) and when there's no
+  // conversationId yet, so nothing can be saved to the store.
+  const extractionReflectedInSavedGoals =
+    pendingExtractionIds.current === null ||
+    pendingExtractionIds.current.every((id) => savedGoals.some((goal) => goal.id === id));
+  const displayedGoals =
+    status === "success" && savedGoals.length > 0 && extractionReflectedInSavedGoals
+      ? savedGoals
+      : goals;
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -163,10 +184,10 @@ export function PlanModal({
             {status === "success" && (
               <>
                 <div ref={planContent} className="rounded-[20px] bg-white/10 p-4">
-                  <GoalTimeline goals={goals} onToggleMilestone={onToggleMilestone} />
+                  <GoalTimeline goals={displayedGoals} onToggleMilestone={onToggleMilestone} />
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  {goals.length > 0 && (
+                  {displayedGoals.length > 0 && (
                     <button
                       type="button"
                       className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
