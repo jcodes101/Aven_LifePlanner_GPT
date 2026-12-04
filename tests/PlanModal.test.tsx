@@ -117,10 +117,39 @@ describe("PlanModal", () => {
     expect(screen.getByText("Old title")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Re-extract" }));
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep current plan" }));
+    expect(screen.getByText("Old title")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Re-extract" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace plan" }));
     await flush();
 
     expect(screen.getByText("New title")).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("closing the modal cancels a retry and ignores its late result", async () => {
+    let retrySignal: AbortSignal | null | undefined;
+    let resolveRetry!: (response: ReturnType<typeof jsonResponse>) => void;
+    globalThis.fetch = jest.fn()
+      .mockResolvedValueOnce(jsonResponse(500, {}))
+      .mockImplementationOnce((_url, options: RequestInit) => {
+        retrySignal = options.signal;
+        return new Promise((resolve) => { resolveRetry = resolve; });
+      });
+    const onExtracted = jest.fn();
+    const { unmount } = renderModal({ onExtracted });
+    await flush();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    unmount();
+    expect(retrySignal?.aborted).toBe(true);
+
+    resolveRetry(jsonResponse(200, {
+      goals: [{ id: "g1", title: "Late goal", milestones: [] }],
+    }));
+    await flush();
+    expect(onExtracted).not.toHaveBeenCalled();
   });
 
   test("toggling a milestone calls onToggleMilestone with the goal and milestone ids", async () => {

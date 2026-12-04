@@ -61,78 +61,69 @@ export function PlanModal({
   const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const planContent = useRef<HTMLDivElement>(null);
+  const extraction = useRef<AbortController | null>(null);
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const [extractedGoals, setExtractedGoals] = useState<Goal[] | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
-  // Ids from the most recent local extraction that haven't yet shown up in
-  // the live `savedGoals` prop (the parent re-renders with them once
-  // `onExtracted` -> saveGoals finishes, but that isn't synchronous). Until
-  // then we keep rendering the local `goals` snapshot instead of stale
-  // savedGoals.
-  const pendingExtractionIds = useRef<string[] | null>(null);
-
-  const extract = (signal?: AbortSignal) => {
+  const extract = () => {
+    extraction.current?.abort();
+    const controller = new AbortController();
+    extraction.current = controller;
+    const { signal } = controller;
+    setConfirmReplacement(false);
     setStatus("loading");
     setErrorMessage("");
     extractGoals(apiMessages, { signal })
       .then((result) => {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         const now = new Date().toISOString();
         const converted = result.map((goal) => toPersistedGoal(goal, conversationId ?? "", now));
-        setGoals(converted);
+        setExtractedGoals(converted);
         setStatus("success");
-        pendingExtractionIds.current = converted.map((goal) => goal.id);
         onExtracted(converted);
       })
       .catch((error: unknown) => {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         setErrorMessage(describeError(error));
         setStatus("error");
       });
   };
 
   useEffect(() => {
+    setConfirmReplacement(false);
+    setDownloadError("");
     if (!open) {
       setStatus("idle");
       return;
     }
-    // PlanModal is mounted once per app session with no `key`, so refs
-    // persist across conversation switches. Reset the "which extraction is
-    // local-only" tracking whenever the modal opens, so a stale id from a
-    // previous conversation's extraction can never suppress live updates
-    // for a different conversation's saved goals.
-    pendingExtractionIds.current = null;
+    setExtractedGoals(null);
     if (savedGoals.length > 0) {
-      setGoals(savedGoals);
       setStatus("success");
-      return;
+    } else {
+      extract();
     }
-    const controller = new AbortController();
-    extract(controller.signal);
-    return () => controller.abort();
+    return () => {
+      extraction.current?.abort();
+      extraction.current = null;
+    };
     // apiMessages/savedGoals are fresh references every render; only re-run
     // when the modal opens. Re-extraction is manual (the Re-extract button).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, conversationId]);
 
   useEffect(() => {
     if (open) closeButton.current?.focus();
   }, [open]);
 
-  // While the modal is open and showing saved goals, reflect live updates
-  // from the goal store (e.g. a milestone toggle) instead of the stale
-  // snapshot captured when the modal opened. The local `goals` state still
-  // matters right after a fresh extraction (before the parent has
-  // re-rendered with the new savedGoals) and when there's no
-  // conversationId yet, so nothing can be saved to the store.
-  const extractionReflectedInSavedGoals =
-    pendingExtractionIds.current === null ||
-    pendingExtractionIds.current.every((id) => savedGoals.some((goal) => goal.id === id));
-  const displayedGoals =
-    status === "success" && savedGoals.length > 0 && extractionReflectedInSavedGoals
-      ? savedGoals
-      : goals;
+  // Use the response until it is reflected in the store, then render live edits.
+  const extractionSaved =
+    extractedGoals !== null &&
+    extractedGoals.length === savedGoals.length &&
+    extractedGoals.every((goal) => savedGoals.some((saved) => saved.id === goal.id));
+  if (extractionSaved) setExtractedGoals(null);
+  const displayedGoals = extractionSaved ? savedGoals : (extractedGoals ?? savedGoals);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -256,11 +247,29 @@ export function PlanModal({
                   <button
                     type="button"
                     className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
-                    onClick={() => extract()}
+                    onClick={() => displayedGoals.length ? setConfirmReplacement(true) : extract()}
+                    aria-expanded={confirmReplacement}
                   >
                     Re-extract
                   </button>
                 </div>
+                {confirmReplacement && (
+                  <div role="group" aria-label="Replace current plan" className="flex flex-wrap items-center gap-3 text-sm">
+                    <p className="m-0 w-full">
+                      Re-extracting will replace your current goals, manual edits, and checked milestones.
+                    </p>
+                    <button type="button" className="rounded-full bg-white/60 px-4 py-2" onClick={extract}>
+                      Replace plan
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full bg-white/40 px-4 py-2"
+                      onClick={() => setConfirmReplacement(false)}
+                    >
+                      Keep current plan
+                    </button>
+                  </div>
+                )}
                 {downloadError && (
                   <p role="alert" className="m-0 text-sm text-rose-800">
                     {downloadError}

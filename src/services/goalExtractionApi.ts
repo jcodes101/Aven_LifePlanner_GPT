@@ -84,13 +84,13 @@ export async function extractGoals(
   if (messages.length === 0) {
     throw new GoalExtractionApiError(
       "invalid_request",
-      "Send a message in Life Planning before viewing your plan.",
+      "Send a message before viewing your plan.",
     );
   }
   if (!endpoint) {
     throw new GoalExtractionApiError(
       "not_configured",
-      "Life Planning AI isn't connected in this version of Aven yet.",
+      "Plan extraction isn't connected in this version of Aven yet.",
     );
   }
   if (signal?.aborted) {
@@ -127,7 +127,7 @@ export async function extractGoals(
       }
       throw new GoalExtractionApiError(
         "network",
-        "Couldn't reach Aven's Life Planning service. Check your connection and try again.",
+        "Couldn't reach Aven's plan service. Check your connection and try again.",
       );
     }
 

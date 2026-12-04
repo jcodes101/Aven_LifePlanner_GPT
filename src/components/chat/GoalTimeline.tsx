@@ -71,6 +71,7 @@ function EditableText({
           event.preventDefault();
           commit();
         } else if (event.key === "Escape") {
+          event.stopPropagation();
           onCancel();
         }
       }}
@@ -124,6 +125,7 @@ function AddItemForm({
             event.preventDefault();
             save();
           } else if (event.key === "Escape") {
+            event.stopPropagation();
             setAdding(false);
             setTitle("");
           }
@@ -294,6 +296,12 @@ export function GoalTimeline({
     }
   }, [sortedGoals]);
 
+  useEffect(() => {
+    if (justCompletedId === null) return;
+    const timer = window.setTimeout(() => setJustCompletedId(null), prefersReducedMotion ? 1800 : 2100);
+    return () => window.clearTimeout(timer);
+  }, [justCompletedId, prefersReducedMotion]);
+
   if (goals.length === 0) {
     return (
       <div className="flex flex-col gap-3">
@@ -448,13 +456,6 @@ export function GoalTimeline({
                 initial={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
-                onAnimationComplete={() => {
-                  if (!prefersReducedMotion) {
-                    window.setTimeout(() => setJustCompletedId(null), 1800);
-                  } else {
-                    setJustCompletedId(null);
-                  }
-                }}
               >
                 🎉 Goal complete!
               </motion.p>
