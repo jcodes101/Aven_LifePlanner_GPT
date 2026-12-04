@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { PlanModal } from "../src/components/chat/PlanModal";
+import type { Goal } from "../src/types";
 
 jest.mock("html-to-image", () => ({ toPng: jest.fn().mockResolvedValue("data:image/png;base64,x") }));
 
@@ -16,24 +18,128 @@ async function flush() {
 const originalFetch = globalThis.fetch;
 const apiMessages = [{ role: "user" as const, content: "I want to become a nurse." }];
 
+function renderModal(overrides: Partial<ComponentProps<typeof PlanModal>> = {}) {
+  return render(
+    <PlanModal
+      open
+      conversationId="conv-1"
+      apiMessages={apiMessages}
+      savedGoals={[]}
+      onExtracted={jest.fn()}
+      onToggleMilestone={jest.fn()}
+      onClose={jest.fn()}
+      {...overrides}
+    />,
+  );
+}
+
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
 describe("PlanModal", () => {
-  test("fetches and renders goals when it opens", async () => {
+  test("fetches and renders goals when there are no saved goals yet", async () => {
     globalThis.fetch = jest.fn(async () =>
       jsonResponse(200, {
         goals: [{ id: "g1", title: "Become a nurse", milestones: [] }],
       }),
     ) as unknown as typeof fetch;
 
-    render(<PlanModal open apiMessages={apiMessages} onClose={jest.fn()} />);
+    renderModal();
     expect(screen.getByRole("status")).toHaveTextContent(/organizing your plan/i);
     await flush();
 
     expect(screen.getByText("Become a nurse")).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows saved goals immediately and does not fetch", async () => {
+    const savedGoals: Goal[] = [
+      {
+        id: "g1",
+        title: "Become a nurse",
+        conversationId: "conv-1",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [],
+      },
+    ];
+    globalThis.fetch = jest.fn() as unknown as typeof fetch;
+
+    renderModal({ savedGoals });
+    await flush();
+
+    expect(screen.getByText("Become a nurse")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test("converts and reports freshly extracted goals via onExtracted", async () => {
+    globalThis.fetch = jest.fn(async () =>
+      jsonResponse(200, {
+        goals: [{ id: "g1", title: "Become a nurse", milestones: [] }],
+      }),
+    ) as unknown as typeof fetch;
+    const onExtracted = jest.fn();
+
+    renderModal({ onExtracted });
+    await flush();
+
+    expect(onExtracted).toHaveBeenCalledTimes(1);
+    const [converted] = onExtracted.mock.calls[0];
+    expect(converted).toEqual([
+      expect.objectContaining({
+        id: "g1",
+        title: "Become a nurse",
+        conversationId: "conv-1",
+        milestones: [],
+      }),
+    ]);
+  });
+
+  test("a 'Re-extract' button re-runs extraction even when saved goals exist", async () => {
+    const savedGoals: Goal[] = [
+      {
+        id: "g1",
+        title: "Old title",
+        conversationId: "conv-1",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [],
+      },
+    ];
+    globalThis.fetch = jest.fn(async () =>
+      jsonResponse(200, { goals: [{ id: "g2", title: "New title", milestones: [] }] }),
+    ) as unknown as typeof fetch;
+
+    renderModal({ savedGoals });
+    await flush();
+    expect(screen.getByText("Old title")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-extract" }));
+    await flush();
+
+    expect(screen.getByText("New title")).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("toggling a milestone calls onToggleMilestone with the goal and milestone ids", async () => {
+    const savedGoals: Goal[] = [
+      {
+        id: "g1",
+        title: "Become a nurse",
+        conversationId: "conv-1",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [{ id: "m1", title: "Finish prereqs", targetDate: null, done: false }],
+      },
+    ];
+    const onToggleMilestone = jest.fn();
+
+    renderModal({ savedGoals, onToggleMilestone });
+    await flush();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Finish prereqs" }));
+    expect(onToggleMilestone).toHaveBeenCalledWith("g1", "m1");
   });
 
   test("shows a retryable error on failure", async () => {
@@ -43,7 +149,7 @@ describe("PlanModal", () => {
         jsonResponse(503, { error: { code: "ai_not_configured" } }),
       ) as unknown as typeof fetch;
 
-    render(<PlanModal open apiMessages={apiMessages} onClose={jest.fn()} />);
+    renderModal();
     await flush();
 
     expect(screen.getByRole("alert")).toHaveTextContent(/isn't set up/i);
@@ -61,7 +167,7 @@ describe("PlanModal", () => {
   test("closes on Escape and on the close button", async () => {
     globalThis.fetch = jest.fn(async () => jsonResponse(200, { goals: [] })) as unknown as typeof fetch;
     const onClose = jest.fn();
-    render(<PlanModal open apiMessages={apiMessages} onClose={onClose} />);
+    renderModal({ onClose });
     await flush();
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -73,7 +179,7 @@ describe("PlanModal", () => {
 
   test("does not fetch while closed", () => {
     globalThis.fetch = jest.fn() as unknown as typeof fetch;
-    render(<PlanModal open={false} apiMessages={apiMessages} onClose={jest.fn()} />);
+    renderModal({ open: false });
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
@@ -85,7 +191,7 @@ describe("PlanModal", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<PlanModal open apiMessages={apiMessages} onClose={jest.fn()} />);
+    renderModal();
     await flush();
 
     fireEvent.click(screen.getByRole("button", { name: "Download plan" }));

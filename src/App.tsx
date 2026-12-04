@@ -20,7 +20,9 @@ import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
 import { MODE_ORDER, MODE_THEMES } from "./constants/modes";
 import { useConversations } from "./hooks/useConversations";
+import { useGoals } from "./hooks/useGoals";
 import { createLocalConversationStore } from "./services/conversationStore";
+import { createLocalGoalStore } from "./services/goalStore";
 import {
   LifePlanningApiError,
   buildApiMessages,
@@ -387,6 +389,7 @@ function App() {
   const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
+  const goals = useGoals();
   const signOutTimer = useRef<number | null>(null);
   const screenTransitionTimer = useRef<number | null>(null);
   const speechRecognition = useRef<SpeechRecognitionLike | null>(null);
@@ -578,6 +581,7 @@ function App() {
     }
 
     chats.openStore(createLocalConversationStore(username));
+    goals.openStore(createLocalGoalStore(username));
     setScreenTransitioning(true);
     setScreen("intro");
     window.setTimeout(() => {
@@ -741,6 +745,7 @@ function App() {
     leaveConversation();
     clearAllPreviewUrls();
     chats.closeStore();
+    goals.closeStore();
     setRecentChatsOpen(false);
     setPlanModalOpen(false);
     setWhatIfModalOpen(false);
@@ -895,7 +900,13 @@ function App() {
       />
       <PlanModal
         open={screen === "home" && planModalOpen}
+        conversationId={chats.activeId}
         apiMessages={buildApiMessages(messages)}
+        savedGoals={goals.goalsFor(chats.activeId)}
+        onExtracted={(extracted) => {
+          if (chats.activeId) goals.saveGoals(chats.activeId, extracted);
+        }}
+        onToggleMilestone={goals.toggleMilestone}
         onClose={() => setPlanModalOpen(false)}
       />
       <WhatIfModal

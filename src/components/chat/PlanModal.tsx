@@ -8,7 +8,8 @@ import {
 import { PiXThin } from "react-icons/pi";
 import { GoalExtractionApiError, extractGoals } from "../../services/goalExtractionApi";
 import type { ApiChatMessage } from "../../services/lifePlanningApi";
-import type { ExtractedGoal } from "../../types";
+import type { Goal } from "../../types";
+import { toPersistedGoal } from "../../utils/goals";
 import { exportElementAsPng } from "../../utils/exportPlanImage";
 import { GoalTimeline } from "./GoalTimeline";
 
@@ -21,11 +22,19 @@ function describeError(error: unknown): string {
 
 export function PlanModal({
   open,
+  conversationId,
   apiMessages,
+  savedGoals,
+  onExtracted,
+  onToggleMilestone,
   onClose,
 }: {
   open: boolean;
+  conversationId: string | null;
   apiMessages: ApiChatMessage[];
+  savedGoals: Goal[];
+  onExtracted: (goals: Goal[]) => void;
+  onToggleMilestone: (goalId: string, milestoneId: string) => void;
   onClose: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
@@ -33,18 +42,21 @@ export function PlanModal({
   const closeButton = useRef<HTMLButtonElement>(null);
   const planContent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("idle");
-  const [goals, setGoals] = useState<ExtractedGoal[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
 
-  const load = (signal?: AbortSignal) => {
+  const extract = (signal?: AbortSignal) => {
     setStatus("loading");
     setErrorMessage("");
     extractGoals(apiMessages, { signal })
       .then((result) => {
         if (signal?.aborted) return;
-        setGoals(result);
+        const now = new Date().toISOString();
+        const converted = result.map((goal) => toPersistedGoal(goal, conversationId ?? "", now));
+        setGoals(converted);
         setStatus("success");
+        onExtracted(converted);
       })
       .catch((error: unknown) => {
         if (signal?.aborted) return;
@@ -58,11 +70,16 @@ export function PlanModal({
       setStatus("idle");
       return;
     }
+    if (savedGoals.length > 0) {
+      setGoals(savedGoals);
+      setStatus("success");
+      return;
+    }
     const controller = new AbortController();
-    load(controller.signal);
+    extract(controller.signal);
     return () => controller.abort();
-    // apiMessages is a fresh array every render; only re-fetch when the modal
-    // opens, not on every parent re-render. Retry is manual.
+    // apiMessages/savedGoals are fresh references every render; only re-run
+    // when the modal opens. Re-extraction is manual (the Re-extract button).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -136,7 +153,7 @@ export function PlanModal({
                 <button
                   type="button"
                   className="min-h-9 rounded-full border border-white/60 bg-white/45 px-4 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
-                  onClick={() => load()}
+                  onClick={() => extract()}
                 >
                   Retry
                 </button>
@@ -146,23 +163,32 @@ export function PlanModal({
             {status === "success" && (
               <>
                 <div ref={planContent} className="rounded-[20px] bg-white/10 p-4">
-                  <GoalTimeline goals={goals} />
+                  <GoalTimeline goals={goals} onToggleMilestone={onToggleMilestone} />
                 </div>
-                {goals.length > 0 && (
+                <div className="flex flex-wrap gap-3">
+                  {goals.length > 0 && (
+                    <button
+                      type="button"
+                      className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
+                      onClick={() => {
+                        setDownloadError("");
+                        if (!planContent.current) return;
+                        exportElementAsPng(planContent.current, "aven-plan.png").catch(() => {
+                          setDownloadError("Couldn't save the image. Please try again.");
+                        });
+                      }}
+                    >
+                      Download plan
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="self-start rounded-full border border-white/60 bg-white/45 px-4 py-2 text-sm font-light text-[rgba(32,34,47,0.9)] hover:bg-white/60"
-                    onClick={() => {
-                      setDownloadError("");
-                      if (!planContent.current) return;
-                      exportElementAsPng(planContent.current, "aven-plan.png").catch(() => {
-                        setDownloadError("Couldn't save the image. Please try again.");
-                      });
-                    }}
+                    onClick={() => extract()}
                   >
-                    Download plan
+                    Re-extract
                   </button>
-                )}
+                </div>
                 {downloadError && (
                   <p role="alert" className="m-0 text-sm text-rose-800">
                     {downloadError}
