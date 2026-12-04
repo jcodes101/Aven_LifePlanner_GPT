@@ -1,5 +1,5 @@
 import { runtimeConfig } from "../config/runtime";
-import type { Goal } from "../types";
+import type { ExtractedGoal } from "../types";
 import type { ApiChatMessage } from "./lifePlanningApi";
 
 export const GOAL_EXTRACTION_ENDPOINT = "/api/life-planning/goals";
@@ -80,7 +80,7 @@ export async function extractGoals(
     endpoint?: string | null;
     fetchImpl?: typeof fetch;
   } = {},
-): Promise<Goal[]> {
+): Promise<ExtractedGoal[]> {
   if (messages.length === 0) {
     throw new GoalExtractionApiError(
       "invalid_request",
@@ -151,7 +151,7 @@ export async function extractGoals(
       );
     }
 
-    return goals as Goal[];
+    return goals as ExtractedGoal[];
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", forwardAbort);

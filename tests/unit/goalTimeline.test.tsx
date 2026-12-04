@@ -6,9 +6,12 @@ const goals: Goal[] = [
   {
     id: "g1",
     title: "Become a registered nurse",
+    conversationId: "c1",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
     milestones: [
-      { id: "m1", title: "Finish prerequisite courses", targetDate: "2027-05-01" },
-      { id: "m2", title: "Apply to nursing programs", targetDate: null },
+      { id: "m1", title: "Finish prerequisite courses", targetDate: "2027-05-01", done: false },
+      { id: "m2", title: "Apply to nursing programs", targetDate: null, done: false },
     ],
   },
 ];

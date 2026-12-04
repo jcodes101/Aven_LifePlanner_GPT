@@ -8,7 +8,7 @@ import {
 import { PiXThin } from "react-icons/pi";
 import { GoalExtractionApiError, extractGoals } from "../../services/goalExtractionApi";
 import type { ApiChatMessage } from "../../services/lifePlanningApi";
-import type { Goal } from "../../types";
+import type { ExtractedGoal } from "../../types";
 import { exportElementAsPng } from "../../utils/exportPlanImage";
 import { GoalTimeline } from "./GoalTimeline";
 
@@ -33,7 +33,7 @@ export function PlanModal({
   const closeButton = useRef<HTMLButtonElement>(null);
   const planContent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("idle");
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goals, setGoals] = useState<ExtractedGoal[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
 

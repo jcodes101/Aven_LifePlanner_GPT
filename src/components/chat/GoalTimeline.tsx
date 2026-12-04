@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
-import type { Goal } from "../../types";
+import type { ExtractedGoal } from "../../types";
 
 function formatTargetDate(targetDate: string | null): string {
   if (!targetDate) return "No date set";
@@ -13,7 +13,7 @@ function formatTargetDate(targetDate: string | null): string {
   }).format(date);
 }
 
-export function GoalTimeline({ goals }: { goals: Goal[] }) {
+export function GoalTimeline({ goals }: { goals: ExtractedGoal[] }) {
   const prefersReducedMotion = useReducedMotion();
 
   if (goals.length === 0) {
