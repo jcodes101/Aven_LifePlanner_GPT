@@ -14,6 +14,9 @@ export type CompletionRequest = {
   // Per-request override of the server's configured default (Gemini only).
   // undefined keeps the default; null explicitly disables thinking.
   thinkingLevel?: string | null;
+  // Forces the provider to return parseable JSON (Gemini only) instead of
+  // relying on a prompt instruction a smaller model may not follow exactly.
+  responseFormat?: "json";
 };
 
 export type CompletionResult = {

@@ -99,6 +99,18 @@ describe("Gemini provider", () => {
     expect(body.contents).toHaveLength(3);
   });
 
+  test("sets responseMimeType to application/json when responseFormat is json", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "{}" }]));
+    const provider = providerWith(fetchImpl, null);
+    await provider.complete({ ...request, responseFormat: "json" });
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body as string);
+    expect(body.generationConfig).toEqual({
+      maxOutputTokens: 4096,
+      responseMimeType: "application/json",
+    });
+  });
+
   test("omits thinkingConfig when no level is set and accepts models/ prefixes", async () => {
     const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }], { modelVersion: undefined }));
     const provider = createGeminiProvider({

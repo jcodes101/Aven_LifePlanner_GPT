@@ -420,7 +420,18 @@ describe("Aven interface", () => {
     expect(screen.getByLabelText("Message Aven")).toHaveValue("");
   });
 
-  test("displays the AI accuracy note and returns the mock response", () => {
+  test("displays the AI accuracy note and returns the real AI reply", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        message: { role: "assistant", content: "Here's what I'm noticing." },
+        model: "test-model",
+        provider: "gemini",
+      }),
+    })) as unknown as typeof fetch;
+
     enterApp();
     expect(
       screen.getByText(
@@ -431,12 +442,13 @@ describe("Aven interface", () => {
       target: { value: "Help me plan" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    act(() => jest.advanceTimersByTime(5000));
-    expect(
-      screen.getByText(
-        "Let's look at the patterns in your life and explore what direction feels most aligned for you right now.",
-      ),
-    ).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Here's what I'm noticing.")).toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
   });
 
   test("supports multiline chat drafts and keeps Shift+Enter in the draft", () => {
@@ -455,7 +467,16 @@ describe("Aven interface", () => {
     expect(screen.queryByText("A longer thought that wraps")).toBeNull();
   });
 
-  test("shows the theme-colored circular AI thinking indicator while responding", () => {
+  test("shows the theme-colored circular AI thinking indicator while responding", async () => {
+    const originalFetch = globalThis.fetch;
+    let resolveFetch: (value: unknown) => void = () => {};
+    globalThis.fetch = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    ) as unknown as typeof fetch;
+
     enterApp();
     fireEvent.click(screen.getByRole("button", { name: "WELLNESS & HEALTH" }));
     fireEvent.change(screen.getByLabelText("Message Aven"), {
@@ -475,9 +496,23 @@ describe("Aven interface", () => {
         "conic-gradient(from 0deg, #f5d9c8, #fce7ee, #edf7d8, #f6d7b8, #f5d9c8)",
     });
 
-    act(() => jest.advanceTimersByTime(5000));
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message: { role: "assistant", content: "Noted." },
+          model: "test-model",
+          provider: "gemini",
+        }),
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(
       screen.queryByRole("status", { name: "Aven is thinking" }),
     ).not.toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
   });
 });

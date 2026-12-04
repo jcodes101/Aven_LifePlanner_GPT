@@ -267,17 +267,19 @@ describe("Life Planning AI chat", () => {
     );
   });
 
-  test("keeps other modes on their placeholder replies", async () => {
-    const fetchMock = jest.fn();
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  test("sends other modes through the real AI backend too, with the right mode", async () => {
+    const { mock, calls } = deferredFetch();
     await enterLifePlanning();
     fireEvent.click(screen.getByRole("button", { name: "FINANCIALITY" }));
     send("Budget help");
-    act(() => jest.advanceTimersByTime(5000));
     await flush();
 
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/look at your spending/)).toBeInTheDocument();
+    expect(mock.mock.calls[0][0]).toBe(ENDPOINT);
+    expect(calls[0].body).toMatchObject({ mode: "financiality" });
+
+    calls[0].resolve(reply("Let's look at your spending together."));
+    await flush();
+    expect(screen.getByText("Let's look at your spending together.")).toBeInTheDocument();
   });
 
   test("sending with Deep Thinking enabled sets thinkingLevel to high", async () => {

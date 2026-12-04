@@ -11,6 +11,9 @@ import {
 } from "../../server/ai/types.ts";
 import { loadConfig, type ServerConfig } from "../../server/config.ts";
 import { LIFE_PLANNING_SYSTEM_PROMPT } from "../../server/prompts/lifePlanning.ts";
+import { GENERAL_SYSTEM_PROMPT } from "../../server/prompts/general.ts";
+import { FINANCIALITY_SYSTEM_PROMPT } from "../../server/prompts/financiality.ts";
+import { WELLNESS_SYSTEM_PROMPT } from "../../server/prompts/wellness.ts";
 
 const ORIGIN = "http://localhost:5173";
 const SECRET = "sk-test-secret-should-never-leak";
@@ -123,6 +126,34 @@ describe("POST /api/chat/life-planning", () => {
     expect(defaultResponse.status).toBe(200);
     const defaultRequest = provider.complete.mock.calls[1][0] as CompletionRequest;
     expect(defaultRequest.maxOutputTokens).toBeLessThan(8192);
+  });
+
+  test("defaults to the Life Planning system prompt when mode is omitted", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content.startsWith(LIFE_PLANNING_SYSTEM_PROMPT)).toBe(true);
+  });
+
+  test.each([
+    ["default", GENERAL_SYSTEM_PROMPT],
+    ["financiality", FINANCIALITY_SYSTEM_PROMPT],
+    ["wellness", WELLNESS_SYSTEM_PROMPT],
+    ["lifePlanning", LIFE_PLANNING_SYSTEM_PROMPT],
+  ])("uses the %s system prompt for that mode", async (mode, expectedPrompt) => {
+    await start();
+    const response = await post({ ...validBody, mode });
+    expect(response.status).toBe(200);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content.startsWith(expectedPrompt)).toBe(true);
+  });
+
+  test("rejects an invalid mode with 400 and never calls the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, mode: "astrology" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+    expect(provider.complete).not.toHaveBeenCalled();
   });
 
   test("rejects an invalid thinkingLevel with 400 and never calls the provider", async () => {

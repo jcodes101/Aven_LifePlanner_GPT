@@ -18,7 +18,7 @@ import { PlanModal } from "./components/chat/PlanModal";
 import { WhatIfModal } from "./components/chat/WhatIfModal";
 import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
-import { MODE_ORDER, MODE_THEMES, MOCK_RESPONSES } from "./constants/modes";
+import { MODE_ORDER, MODE_THEMES } from "./constants/modes";
 import { useConversations } from "./hooks/useConversations";
 import { createLocalConversationStore } from "./services/conversationStore";
 import {
@@ -384,7 +384,6 @@ function App() {
   const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
-  const responseTimer = useRef<number | null>(null);
   const signOutTimer = useRef<number | null>(null);
   const screenTransitionTimer = useRef<number | null>(null);
   const speechRecognition = useRef<SpeechRecognitionLike | null>(null);
@@ -437,9 +436,6 @@ function App() {
   useEffect(() => {
     const urls = previewUrls.current;
     return () => {
-      if (responseTimer.current !== null) {
-        window.clearTimeout(responseTimer.current);
-      }
       replyController.current?.abort();
       if (signOutTimer.current !== null) {
         window.clearTimeout(signOutTimer.current);
@@ -591,10 +587,6 @@ function App() {
   };
 
   const cancelPendingReply = () => {
-    if (responseTimer.current !== null) {
-      window.clearTimeout(responseTimer.current);
-      responseTimer.current = null;
-    }
     activeRequestId.current = null;
     replyController.current?.abort();
     replyController.current = null;
@@ -615,8 +607,9 @@ function App() {
     resetComposer();
   };
 
-  const requestLifePlanningReply = (
+  const requestAiReply = (
     conversationId: string,
+    mode: ThemeKey,
     history: ChatMessage[],
     thinkingLevel?: string,
   ) => {
@@ -631,10 +624,11 @@ function App() {
     sendLifePlanningMessage(buildApiMessages(history), {
       signal: controller.signal,
       thinkingLevel,
+      mode,
     })
       .then((reply) => {
         if (activeRequestId.current !== requestId) return;
-        chats.addMessage(conversationId, "lifePlanning", {
+        chats.addMessage(conversationId, mode, {
           id: createId(),
           role: "aven",
           text: reply.content,
@@ -668,8 +662,7 @@ function App() {
     const text = draft.trim();
     if (
       (!text && attachments.length === 0) ||
-      activeRequestId.current !== null ||
-      responseTimer.current !== null
+      activeRequestId.current !== null
     ) {
       return;
     }
@@ -691,30 +684,12 @@ function App() {
     setAttachments([]);
     setAttachmentError("");
 
-    if (selectedMode === "lifePlanning") {
-      requestLifePlanningReply(
-        conversationId,
-        history,
-        deepThinkingEnabled ? "high" : undefined,
-      );
-      return;
-    }
-
-    // Other modes still use their placeholder replies until their owners
-    // connect them to a real backend.
-    setPendingReply({ conversationId });
-    setChatError(null);
-    const responseMode = selectedMode;
-    responseTimer.current = window.setTimeout(() => {
-      responseTimer.current = null;
-      chats.addMessage(conversationId, responseMode, {
-        id: createId(),
-        role: "aven",
-        text: MOCK_RESPONSES[responseMode],
-        createdAt: new Date().toISOString(),
-      });
-      setPendingReply(null);
-    }, 5000);
+    requestAiReply(
+      conversationId,
+      selectedMode,
+      history,
+      deepThinkingEnabled ? "high" : undefined,
+    );
   };
 
   const handleRetry = () => {
@@ -722,8 +697,9 @@ function App() {
     const lastMessage =
       activeConversation.messages[activeConversation.messages.length - 1];
     if (lastMessage?.role !== "user") return;
-    requestLifePlanningReply(
+    requestAiReply(
       activeConversation.id,
+      activeConversation.mode,
       activeConversation.messages,
       deepThinkingEnabled ? "high" : undefined,
     );
@@ -781,17 +757,14 @@ function App() {
   };
 
   const lastMessage = messages[messages.length - 1];
-  const awaitingLifePlanningReply =
-    activeConversation?.mode === "lifePlanning" &&
-    lastMessage?.role === "user" &&
-    !thinking;
+  const awaitingAiReply = lastMessage?.role === "user" && !thinking;
   const visibleChatError =
     chatError && chatError.conversationId === chats.activeId
       ? {
           message: chatError.message,
           onRetry: chatError.retryable ? handleRetry : undefined,
         }
-      : awaitingLifePlanningReply
+      : awaitingAiReply
         ? {
             message: "Aven hasn't replied to your last message yet.",
             onRetry: handleRetry,
@@ -799,9 +772,7 @@ function App() {
         : null;
   const notices = [
     ...(chats.storageNotice ? [chats.storageNotice] : []),
-    ...(selectedMode === "lifePlanning" && attachments.length > 0
-      ? [ATTACHMENTS_NOT_READ_NOTICE]
-      : []),
+    ...(attachments.length > 0 ? [ATTACHMENTS_NOT_READ_NOTICE] : []),
   ];
 
   return (

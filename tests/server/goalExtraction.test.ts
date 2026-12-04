@@ -143,4 +143,11 @@ describe("POST /api/life-planning/goals", () => {
     expect(request.messages[0].role).toBe("system");
     expect(request.messages[0].content).toContain("Return ONLY valid JSON");
   });
+
+  test("asks the provider to force JSON output, not just a prompt instruction", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.responseFormat).toBe("json");
+  });
 });

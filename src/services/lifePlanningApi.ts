@@ -130,12 +130,14 @@ export async function sendLifePlanningMessage(
     signal,
     timeoutMs = CLIENT_TIMEOUT_MS,
     thinkingLevel,
+    mode,
     endpoint = resolveEndpoint(),
     fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
   }: {
     signal?: AbortSignal;
     timeoutMs?: number;
     thinkingLevel?: string;
+    mode?: string;
     endpoint?: string | null;
     fetchImpl?: typeof fetch;
   } = {},
@@ -166,7 +168,11 @@ export async function sendLifePlanningMessage(
       response = await fetchImpl(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, ...(thinkingLevel ? { thinkingLevel } : {}) }),
+        body: JSON.stringify({
+          messages,
+          ...(mode ? { mode } : {}),
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+        }),
         signal: controller.signal,
       });
     } catch {

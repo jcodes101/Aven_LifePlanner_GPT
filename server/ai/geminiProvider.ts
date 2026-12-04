@@ -85,6 +85,7 @@ export function createGeminiProvider({
       maxOutputTokens,
       signal,
       thinkingLevel: requestThinkingLevel,
+      responseFormat,
     }: CompletionRequest): Promise<CompletionResult> {
       const effectiveThinkingLevel =
         requestThinkingLevel !== undefined ? requestThinkingLevel : thinkingLevel;
@@ -101,6 +102,7 @@ export function createGeminiProvider({
             generationConfig: {
               maxOutputTokens,
               ...(withThinking ? { thinkingConfig: { thinkingLevel: effectiveThinkingLevel } } : {}),
+              ...(responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
             },
           }),
           signal,

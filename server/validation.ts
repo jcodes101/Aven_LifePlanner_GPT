@@ -6,8 +6,11 @@ export const LIMITS = {
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
+export const CHAT_MODES = ["default", "financiality", "wellness", "lifePlanning"] as const;
+export type ChatMode = (typeof CHAT_MODES)[number];
+
 export type ValidationResult =
-  | { ok: true; messages: ChatTurn[]; thinkingLevel?: string }
+  | { ok: true; messages: ChatTurn[]; mode: ChatMode; thinkingLevel?: string }
   | { ok: false; error: string };
 
 export const THINKING_LEVELS = ["minimal", "low", "medium", "high"] as const;
@@ -91,5 +94,23 @@ export function validateLifePlanningRequest(
     thinkingLevel = body.thinkingLevel;
   }
 
-  return { ok: true, messages: turns, ...(thinkingLevel ? { thinkingLevel } : {}) };
+  // Defaults to lifePlanning: older clients (and the goal-extraction endpoint,
+  // which always reads a Life Planning conversation) never send a mode.
+  let mode: ChatMode = "lifePlanning";
+  if (body.mode !== undefined) {
+    if (
+      typeof body.mode !== "string" ||
+      !CHAT_MODES.includes(body.mode as ChatMode)
+    ) {
+      return { ok: false, error: `mode must be one of: ${CHAT_MODES.join(", ")}.` };
+    }
+    mode = body.mode as ChatMode;
+  }
+
+  return {
+    ok: true,
+    messages: turns,
+    mode,
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+  };
 }

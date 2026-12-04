@@ -6,12 +6,30 @@ import {
   LIFE_PLANNING_PROMPT_VERSION,
   buildLifePlanningSystemPrompt,
 } from "./prompts/lifePlanning.ts";
+import { GENERAL_PROMPT_VERSION, buildGeneralSystemPrompt } from "./prompts/general.ts";
+import {
+  FINANCIALITY_PROMPT_VERSION,
+  buildFinancialitySystemPrompt,
+} from "./prompts/financiality.ts";
+import { WELLNESS_PROMPT_VERSION, buildWellnessSystemPrompt } from "./prompts/wellness.ts";
 import {
   GOAL_EXTRACTION_PROMPT_VERSION,
   GOAL_EXTRACTION_SYSTEM_PROMPT,
 } from "./prompts/goalExtraction.ts";
 import { createRateLimiter } from "./rateLimit.ts";
-import { validateLifePlanningRequest } from "./validation.ts";
+import { validateLifePlanningRequest, type ChatMode } from "./validation.ts";
+
+// Each chat mode gets its own server-side system prompt and version tag, so a
+// client can never choose or override the prompt it's coached with.
+const SYSTEM_PROMPTS_BY_MODE: Record<
+  ChatMode,
+  { version: string; build: (now: Date) => string }
+> = {
+  default: { version: GENERAL_PROMPT_VERSION, build: buildGeneralSystemPrompt },
+  financiality: { version: FINANCIALITY_PROMPT_VERSION, build: buildFinancialitySystemPrompt },
+  wellness: { version: WELLNESS_PROMPT_VERSION, build: buildWellnessSystemPrompt },
+  lifePlanning: { version: LIFE_PLANNING_PROMPT_VERSION, build: buildLifePlanningSystemPrompt },
+};
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const LIFE_PLANNING_PATH = "/api/chat/life-planning";
@@ -322,10 +340,12 @@ export function createApp({
     };
     res.on("close", onClose);
 
+    const systemPrompt = SYSTEM_PROMPTS_BY_MODE[validation.mode];
+
     try {
       const result = await provider.complete({
         messages: [
-          { role: "system", content: buildLifePlanningSystemPrompt(new Date(now())) },
+          { role: "system", content: systemPrompt.build(new Date(now())) },
           ...validation.messages,
         ],
         maxOutputTokens: effectiveMaxOutputTokens,
@@ -342,7 +362,7 @@ export function createApp({
           provider: provider.name,
           finishReason: result.finishReason,
         },
-        { ...cors, "X-Aven-Prompt-Version": LIFE_PLANNING_PROMPT_VERSION },
+        { ...cors, "X-Aven-Prompt-Version": systemPrompt.version },
       );
     } catch (error) {
       const mapped = controller.signal.aborted
@@ -430,6 +450,7 @@ export function createApp({
         ],
         maxOutputTokens: config.ai.maxOutputTokens,
         signal: controller.signal,
+        responseFormat: "json",
       });
 
       const goals = parseGoalsJson(result.content);
