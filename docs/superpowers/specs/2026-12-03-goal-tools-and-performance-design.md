@@ -136,6 +136,33 @@ This deliberately avoids inventing a second AI-callable tool before B is
 proven out — "give the model more tools" is easy to over-scope, and the
 highest-value next tool is still B's `save_goals`.
 
+### C — small QOL additions (all plain code, no new AI calls)
+
+All of these are cheap because A already gives milestones a `done` flag and
+a real date, and C already computes `daysUntil`:
+
+- **Check milestones off directly in `GoalTimeline`**, not just internally —
+  a click toggles `done` via `useGoals().toggleMilestone(id)` and persists
+  immediately. Today a milestone's "done" state has nowhere to live; this is
+  the first place it becomes genuinely interactive instead of read-only.
+- **Urgency coloring on the existing "due in N days" badge**: overdue (red),
+  due within 7 days (amber), further out (neutral), done (muted +
+  strikethrough on the title). Reuses the same `daysUntil` value, just maps
+  it to a style instead of only text.
+- **Per-goal progress**: a small "3/5 milestones" label + thin progress bar
+  on each goal card — pure arithmetic over milestones already in memory.
+- **Sort by urgency, not creation order**: goals/milestones ordered by
+  nearest upcoming deadline first (undated milestones last), so the most
+  time-sensitive thing is always what you see first, consistent with the
+  "Upcoming" stretch section.
+- **Empty state**: "No goals yet — chat with Aven, then view your plan" when
+  a conversation has no saved goals, instead of rendering nothing — matches
+  the existing empty-state pattern already used for "No saved chats yet."
+- **Optional micro-interaction**: when a goal's last unchecked milestone is
+  marked done, a brief, subtle completion animation (framer-motion is
+  already a dependency, so this is a few lines, not a new system) — small,
+  demo-friendly polish, explicitly skippable if time is short.
+
 ## Performance pass
 
 Confirmed in the code (not guessed): `src/App.tsx` renders several
