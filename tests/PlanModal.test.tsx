@@ -303,6 +303,49 @@ describe("PlanModal", () => {
     expect(screen.getByText("1/2 milestones")).toBeInTheDocument();
   });
 
+  test("threads onUpdateGoal through to GoalTimeline", async () => {
+    const savedGoals: Goal[] = [
+      {
+        id: "g1",
+        title: "Become a nurse",
+        currentStanding: "Not specified",
+        targetTimeframe: "Not specified",
+        conversationId: "conv-1",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        milestones: [],
+      },
+    ];
+    const onUpdateGoal = jest.fn();
+    globalThis.fetch = jest.fn() as unknown as typeof fetch;
+
+    renderModal({ savedGoals, onUpdateGoal });
+    await flush();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit goal title" }));
+    const input = screen.getByDisplayValue("Become a nurse");
+    fireEvent.change(input, { target: { value: "Become an RN" } });
+    fireEvent.blur(input);
+
+    expect(onUpdateGoal).toHaveBeenCalledWith("g1", { title: "Become an RN" });
+  });
+
+  test("wraps onAddGoal with the current conversationId before calling GoalTimeline's onAddGoal", async () => {
+    globalThis.fetch = jest.fn(async () => jsonResponse(200, { goals: [] })) as unknown as typeof fetch;
+    const onAddGoal = jest.fn();
+
+    renderModal({ savedGoals: [], conversationId: "conv-1", onAddGoal });
+    await flush();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add a goal" }));
+    fireEvent.change(screen.getByLabelText("New goal title"), {
+      target: { value: "Learn Spanish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new goal" }));
+
+    expect(onAddGoal).toHaveBeenCalledWith("conv-1", "Learn Spanish");
+  });
+
   test("shows a retryable error on failure", async () => {
     globalThis.fetch = jest
       .fn()

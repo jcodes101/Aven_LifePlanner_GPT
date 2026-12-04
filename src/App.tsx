@@ -908,6 +908,12 @@ function App() {
           if (chats.activeId) goals.saveGoals(chats.activeId, extracted);
         }}
         onToggleMilestone={goals.toggleMilestone}
+        onUpdateGoal={goals.updateGoal}
+        onDeleteGoal={goals.deleteGoal}
+        onAddMilestone={goals.addMilestone}
+        onUpdateMilestone={goals.updateMilestone}
+        onDeleteMilestone={goals.deleteMilestone}
+        onAddGoal={goals.addGoal}
         onClose={() => setPlanModalOpen(false)}
       />
       <WhatIfModal

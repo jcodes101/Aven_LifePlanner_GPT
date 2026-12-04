@@ -8,7 +8,7 @@ import {
 import { PiXThin } from "react-icons/pi";
 import { GoalExtractionApiError, extractGoals } from "../../services/goalExtractionApi";
 import type { ApiChatMessage } from "../../services/lifePlanningApi";
-import type { Goal } from "../../types";
+import type { Goal, Milestone } from "../../types";
 import { toPersistedGoal } from "../../utils/goals";
 import { exportElementAsPng } from "../../utils/exportPlanImage";
 import { GoalTimeline } from "./GoalTimeline";
@@ -27,6 +27,12 @@ export function PlanModal({
   savedGoals,
   onExtracted,
   onToggleMilestone,
+  onUpdateGoal,
+  onDeleteGoal,
+  onAddMilestone,
+  onUpdateMilestone,
+  onDeleteMilestone,
+  onAddGoal,
   onClose,
 }: {
   open: boolean;
@@ -35,6 +41,19 @@ export function PlanModal({
   savedGoals: Goal[];
   onExtracted: (goals: Goal[]) => void;
   onToggleMilestone: (goalId: string, milestoneId: string) => void;
+  onUpdateGoal?: (
+    goalId: string,
+    patch: Partial<Pick<Goal, "title" | "currentStanding" | "targetTimeframe">>,
+  ) => void;
+  onDeleteGoal?: (goalId: string) => void;
+  onAddMilestone?: (goalId: string, title: string) => void;
+  onUpdateMilestone?: (
+    goalId: string,
+    milestoneId: string,
+    patch: Partial<Pick<Milestone, "title" | "targetDate">>,
+  ) => void;
+  onDeleteMilestone?: (goalId: string, milestoneId: string) => void;
+  onAddGoal?: (conversationId: string, title: string) => void;
   onClose: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
@@ -190,7 +209,20 @@ export function PlanModal({
             {status === "success" && (
               <>
                 <div ref={planContent} className="rounded-[20px] bg-white/10 p-4">
-                  <GoalTimeline goals={displayedGoals} onToggleMilestone={onToggleMilestone} />
+                  <GoalTimeline
+                    goals={displayedGoals}
+                    onToggleMilestone={onToggleMilestone}
+                    onUpdateGoal={onUpdateGoal}
+                    onDeleteGoal={onDeleteGoal}
+                    onAddMilestone={onAddMilestone}
+                    onUpdateMilestone={onUpdateMilestone}
+                    onDeleteMilestone={onDeleteMilestone}
+                    onAddGoal={
+                      onAddGoal && conversationId
+                        ? (title) => onAddGoal(conversationId, title)
+                        : undefined
+                    }
+                  />
                 </div>
                 <div className="flex flex-wrap gap-3">
                   {displayedGoals.length > 0 && (
