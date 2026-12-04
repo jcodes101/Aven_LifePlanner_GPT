@@ -184,6 +184,17 @@ describe("POST /api/life-planning/goals", () => {
     expect(request.messages[0].content).toContain("Today's date is");
   });
 
+  // "3 inches, 1 year" is a relative timeframe with no explicit calendar
+  // date; the model should still estimate real dates from it (using
+  // today's date, now provided) rather than leaving every milestone
+  // dateless just because no exact date was spoken aloud.
+  test("tells the model to estimate milestone dates from a relative timeframe, not just explicit dates", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content).toContain("Estimate a targetDate");
+  });
+
   test("declares and forces the save_goals tool instead of relying on responseFormat", async () => {
     await start();
     await post(validBody);
