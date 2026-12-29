@@ -1,3 +1,4 @@
+import { SharedPlan } from "./components/chat/SharedPlan";
 import {
   AnimatePresence,
   LayoutGroup,
@@ -366,6 +367,7 @@ function AvenHome({
 }
 
 function App() {
+  const [lastModel,setLastModel]=useState("");
   const prefersReducedMotion = useReducedMotion();
   const tabVisible = useTabVisible();
   const [username, setUsername] = useState("");
@@ -635,6 +637,7 @@ function App() {
     })
       .then((reply) => {
         if (activeRequestId.current !== requestId) return;
+        setLastModel(reply.provider+' '+reply.model);
         chats.addMessage(conversationId, mode, {
           id: createId(),
           role: "aven",
@@ -891,6 +894,7 @@ function App() {
           )}
         </AnimatePresence>
       </LayoutGroup>
+      {screen==="home" && <SharedPlan key={username} user={username} source={selectedMode+" ? "+(chats.activeId??"manual")} goals={goals.goalsFor(chats.activeId)} model={lastModel}/>}
       <RecentChatsModal
         open={screen === "home" && recentChatsOpen}
         conversations={chats.conversations}

@@ -67,14 +67,11 @@ export function PlanModal({
   const [extractedGoals, setExtractedGoals] = useState<Goal[] | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
-  const extract = () => {
+  const beginExtraction = () => {
     extraction.current?.abort();
     const controller = new AbortController();
     extraction.current = controller;
     const { signal } = controller;
-    setConfirmReplacement(false);
-    setStatus("loading");
-    setErrorMessage("");
     extractGoals(apiMessages, { signal })
       .then((result) => {
         if (signal.aborted) return;
@@ -91,19 +88,26 @@ export function PlanModal({
       });
   };
 
-  useEffect(() => {
+  const extract = () => {
+    setConfirmReplacement(false);
+    setStatus("loading");
+    setErrorMessage("");
+    beginExtraction();
+  };
+
+  const session = open ? "open:" + conversationId : "closed";
+  const [previousSession, setPreviousSession] = useState("");
+  if (session !== previousSession) {
+    setPreviousSession(session);
     setConfirmReplacement(false);
     setDownloadError("");
-    if (!open) {
-      setStatus("idle");
-      return;
-    }
     setExtractedGoals(null);
-    if (savedGoals.length > 0) {
-      setStatus("success");
-    } else {
-      extract();
-    }
+    setStatus(!open ? "idle" : savedGoals.length ? "success" : "loading");
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    if (!savedGoals.length) beginExtraction();
     return () => {
       extraction.current?.abort();
       extraction.current = null;

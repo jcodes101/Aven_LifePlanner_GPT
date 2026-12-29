@@ -73,6 +73,8 @@ function sanitizeMilestone(raw: unknown): Milestone | null {
   if (typeof raw.title !== "string" || !raw.title.trim()) return null;
   const targetDate =
     typeof raw.targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.targetDate)
+      && Number.isFinite(Date.parse(raw.targetDate))
+      && new Date(raw.targetDate).toISOString().slice(0, 10) === raw.targetDate
       ? raw.targetDate
       : null;
   return {

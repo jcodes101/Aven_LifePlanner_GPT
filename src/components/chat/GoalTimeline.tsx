@@ -40,13 +40,15 @@ function EditableText({
 }) {
   const [draft, setDraft] = useState(value);
 
-  useEffect(() => {
-    if (editing) setDraft(value);
-  }, [editing, value]);
+  const [previousValue, setPreviousValue] = useState(value);
+  if (previousValue !== value) {
+    setPreviousValue(value);
+    setDraft(value);
+  }
 
   if (!editing) {
     return (
-      <span className={className} onClick={onStartEdit}>
+      <span className={className} onClick={() => { setDraft(value); onStartEdit(); }}>
         {value}
       </span>
     );
