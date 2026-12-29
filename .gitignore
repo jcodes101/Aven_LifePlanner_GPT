@@ -28,3 +28,8 @@ dist-ssr
 server-dist
 coverage
 .superpowers/
+
+/ml/private/
+/ml/.venv/
+__pycache__/
+/Aven_Codex_Prompt.md
