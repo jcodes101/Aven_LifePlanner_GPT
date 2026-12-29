@@ -116,20 +116,20 @@ describe("OpenAI provider", () => {
 });
 
 describe("configuration", () => {
-  test("uses safe defaults, defaults to Gemini, and never requires a key to start", () => {
+  test("uses safe defaults, defaults to local, and never requires a key to start", () => {
     const config = loadConfig({});
     expect(config.port).toBe(8787);
     expect(config.allowedOrigins).toEqual([
       "http://localhost:5173",
       "http://127.0.0.1:5173",
     ]);
-    expect(config.ai.provider).toBe("gemini");
+    expect(config.ai.provider).toBe("local");
     expect(config.ai.gemini.apiKey).toBeNull();
     expect(config.ai.maxOutputTokens).toBe(4096);
     expect(config.ai.thinkingLevel).toBeNull();
     expect(createProvider(config.ai)).toEqual({
       configured: false,
-      reason: "GEMINI_API_KEY is not set.",
+      reason: "Local worker not started.",
     });
   });
 
@@ -152,7 +152,7 @@ describe("configuration", () => {
   });
 
   test("requires a model and a supported provider", () => {
-    expect(createProvider(loadConfig({ GEMINI_API_KEY: "g" }).ai)).toEqual({
+    expect(createProvider(loadConfig({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "g" }).ai)).toEqual({
       configured: false,
       reason: "AI_MODEL is not set.",
     });
@@ -166,12 +166,12 @@ describe("configuration", () => {
       createProvider(loadConfig({ AI_MODEL: "m", AI_PROVIDER: "other" }).ai),
     ).toEqual({
       configured: false,
-      reason: 'AI_PROVIDER "other" is not supported. Use one of: gemini, openai.',
+      reason: 'AI_PROVIDER "other" is not supported. Use one of: local, gemini, openai.',
     });
 
     const gemini = createProvider(
       loadConfig({
-        GEMINI_API_KEY: "g",
+        AI_PROVIDER: "gemini", GEMINI_API_KEY: "g",
         AI_MODEL: "gemini-3.8-flash",
         AI_THINKING_LEVEL: "LOW",
         GEMINI_BASE_URL: "https://proxy.example/v1beta",

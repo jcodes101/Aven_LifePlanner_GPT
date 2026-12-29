@@ -87,7 +87,7 @@ export function WhatIfModal({
     const controllerB = new AbortController();
     controllersRef.current = { a: controllerA, b: controllerB };
 
-    sendLifePlanningMessage(a, { signal: controllerA.signal })
+    sendLifePlanningMessage(a, { task:"compare",mode:"lifePlanning",signal: controllerA.signal })
       .then((result) => {
         if (controllerA.signal.aborted) return;
         setColumnA({ status: "done", content: result.content, error: "" });
@@ -97,7 +97,7 @@ export function WhatIfModal({
         setColumnA({ status: "error", content: "", error: describeError(error) });
       });
 
-    sendLifePlanningMessage(b, { signal: controllerB.signal })
+    sendLifePlanningMessage(b, { task:"compare",mode:"lifePlanning",signal: controllerB.signal })
       .then((result) => {
         if (controllerB.signal.aborted) return;
         setColumnB({ status: "done", content: result.content, error: "" });

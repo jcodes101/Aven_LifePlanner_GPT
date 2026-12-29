@@ -9,10 +9,11 @@ export default defineConfig({
   base: process.env.GITHUB_ACTIONS === 'true' ? '/Aven_LifePlanner_GPT/' : '/',
   plugins: [react(), tailwindcss()],
   server: {
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/ml/private/**', '**/ml/.venv/**'] },
     // Local development: the browser calls /api on the Vite origin and Vite
     // forwards it to the Aven API server (npm run dev:server).
     proxy: {
-      '/api': `http://localhost:${apiPort}`,
+      '/api': `http://127.0.0.1:${apiPort}`,
     },
   },
 })

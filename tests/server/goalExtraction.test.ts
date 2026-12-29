@@ -45,7 +45,7 @@ const validBody = {
 beforeEach(() => {
   provider = {
     name: "test",
-    complete: jest.fn(async (_req: CompletionRequest) => ({
+    complete: jest.fn(async () => ({
       content: JSON.stringify({
         goals: [
           {

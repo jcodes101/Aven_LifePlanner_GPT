@@ -129,6 +129,8 @@ export function parseGoalsJson(raw: string): Goal[] | null {
           title: milestoneTitle.trim().slice(0, 100),
           targetDate:
             typeof targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+              && Number.isFinite(Date.parse(targetDate))
+              && new Date(targetDate).toISOString().slice(0, 10) === targetDate
               ? targetDate
               : null,
         });
@@ -362,6 +364,8 @@ export function createApp({
 
     try {
       const result = await provider.complete({
+        mode: validation.mode,
+        task: (body as {task?:unknown}).task === "compare" ? "compare" : "chat",
         messages: [
           { role: "system", content: systemPrompt.build(new Date(now())) },
           ...validation.messages,
@@ -479,6 +483,8 @@ export function createApp({
 
     try {
       const result = await provider.complete({
+        mode: "lifePlanning",
+        task: "extract",
         messages: [
           { role: "system", content: buildGoalExtractionSystemPrompt(new Date(now())) },
           ...providerMessages,

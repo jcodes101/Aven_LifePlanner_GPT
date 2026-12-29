@@ -72,7 +72,7 @@ describe("fallback provider", () => {
 
   test("the factory builds a Gemini chain from AI_FALLBACK_MODELS", async () => {
     const config = loadConfig({
-      GEMINI_API_KEY: "k",
+      AI_PROVIDER: "gemini", GEMINI_API_KEY: "k",
       AI_MODEL: "gemini-flash-lite-latest",
       AI_FALLBACK_MODELS: " gemini-3.5-flash-lite, ,gemini-flash-lite-latest,gemini-3.1-flash-lite ",
     });

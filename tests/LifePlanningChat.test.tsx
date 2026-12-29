@@ -161,7 +161,7 @@ describe("Life Planning AI chat", () => {
 
     deferredFetch();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    act(() => jest.advanceTimersByTime(45000));
+    act(() => jest.advanceTimersByTime(195000));
     await flush();
     expect(screen.getByRole("alert")).toHaveTextContent("took too long");
   });

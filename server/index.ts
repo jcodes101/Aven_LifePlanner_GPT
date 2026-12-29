@@ -14,7 +14,7 @@ const server = createServer(
   }),
 );
 
-server.listen(config.port, () => {
+server.listen(config.port, config.ai.provider==="local"?"127.0.0.1":undefined, () => {
   console.info(`[server] Aven API listening on http://localhost:${config.port}`);
   console.info(`[server] Allowed origins: ${config.allowedOrigins.join(", ")}`);
   if (setup.configured) {

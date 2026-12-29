@@ -17,6 +17,8 @@ export type ToolDefinition = {
 };
 
 export type CompletionRequest = {
+  mode?: import("../validation.ts").ChatMode;
+  task?: "chat" | "compare" | "extract";
   messages: ProviderMessage[];
   maxOutputTokens: number;
   signal: AbortSignal;

@@ -3,16 +3,22 @@ import { createFallbackProvider } from "./fallbackProvider.ts";
 import { createGeminiProvider } from "./geminiProvider.ts";
 import { createOpenAIProvider } from "./openaiProvider.ts";
 import type { AIProvider } from "./types.ts";
+import { localProvider } from "./localProvider.ts";
 
 export type ProviderSetup =
   | { configured: true; provider: AIProvider }
   | { configured: false; reason: string };
 
-export const SUPPORTED_PROVIDERS = ["gemini", "openai"] as const;
+export const SUPPORTED_PROVIDERS = ["local", "gemini", "openai"] as const;
 
 // Returns a provider only when every required server-side setting exists.
 // The server still starts without one so local UI work never needs a key.
 export function createProvider(config: ServerConfig["ai"]): ProviderSetup {
+  if (config.provider === "local") {
+    return config.workerToken
+      ? {configured:true, provider:localProvider(config.workerToken)}
+      : {configured:false, reason:"Local worker not started."};
+  }
   if (config.provider === "gemini") {
     if (!config.gemini.apiKey) {
       return { configured: false, reason: "GEMINI_API_KEY is not set." };

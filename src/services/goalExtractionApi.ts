@@ -3,7 +3,7 @@ import type { ExtractedGoal } from "../types";
 import type { ApiChatMessage } from "./lifePlanningApi";
 
 export const GOAL_EXTRACTION_ENDPOINT = "/api/life-planning/goals";
-export const CLIENT_TIMEOUT_MS = 45000;
+export const CLIENT_TIMEOUT_MS = 195000;
 
 export type GoalExtractionErrorKind =
   | "not_configured"

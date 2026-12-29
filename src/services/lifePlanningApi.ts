@@ -2,7 +2,7 @@ import { runtimeConfig } from "../config/runtime";
 import type { ChatMessage } from "../types";
 
 export const LIFE_PLANNING_ENDPOINT = "/api/chat/life-planning";
-export const CLIENT_TIMEOUT_MS = 45000;
+export const CLIENT_TIMEOUT_MS = 195000;
 // Stay safely inside the server's validation limits (40 turns / 24k chars).
 export const CONTEXT_LIMITS = { maxMessages: 20, maxChars: 16000, maxMessageChars: 4000 };
 
@@ -131,6 +131,7 @@ export async function sendLifePlanningMessage(
     timeoutMs = CLIENT_TIMEOUT_MS,
     thinkingLevel,
     mode,
+    task,
     endpoint = resolveEndpoint(),
     fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
   }: {
@@ -138,6 +139,7 @@ export async function sendLifePlanningMessage(
     timeoutMs?: number;
     thinkingLevel?: string;
     mode?: string;
+    task?: "compare";
     endpoint?: string | null;
     fetchImpl?: typeof fetch;
   } = {},
@@ -171,6 +173,7 @@ export async function sendLifePlanningMessage(
         body: JSON.stringify({
           messages,
           ...(mode ? { mode } : {}),
+          ...(task ? { task } : {}),
           ...(thinkingLevel ? { thinkingLevel } : {}),
         }),
         signal: controller.signal,
