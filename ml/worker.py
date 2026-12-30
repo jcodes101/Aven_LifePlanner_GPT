@@ -21,8 +21,20 @@ expanded={}
 if os.getenv("AVEN_RUN")=="expanded":
     from expanded import resolve
     expanded=resolve()
-tok=AutoTokenizer.from_pretrained(BASE,local_files_only=True)
-model=load()
+elif os.getenv("AVEN_RUN")=="portable":
+    from portable import resolve
+    expanded=resolve()
+if os.getenv("AVEN_RUN")=="portable":
+    from portable import runtime_base, verify_base
+    from transformers import AutoModelForCausalLM
+    location=runtime_base()
+    verify_base(location)
+    tok=AutoTokenizer.from_pretrained(location,local_files_only=True,trust_remote_code=False)
+    model=AutoModelForCausalLM.from_pretrained(location,local_files_only=True,use_safetensors=True,
+                                             trust_remote_code=False,torch_dtype=torch.float32)
+else:
+    tok=AutoTokenizer.from_pretrained(BASE,local_files_only=True)
+    model=load()
 for mode,name in MODES.items():
     path=ROOT/("coaching-v2" if os.getenv("AVEN_RUN")=="coaching-v2" else "")/name
     try:
@@ -156,6 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             slots.release()
 
 if __name__=="__main__":
-    server=ThreadingHTTPServer(("127.0.0.1",18794),Handler)
+    port=18796 if os.getenv("AVEN_RUN")=="portable" else 18794
+    server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     print("Ready",list(available),round(time.monotonic()-started,2),flush=True)
     server.serve_forever()

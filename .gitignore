@@ -30,6 +30,7 @@ coverage
 .superpowers/
 
 /ml/private/
+Aven-Adapters-*.zip
 /ml/.venv/
 __pycache__/
 /Aven_Codex_Prompt.md

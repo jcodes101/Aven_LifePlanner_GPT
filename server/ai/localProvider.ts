@@ -4,6 +4,7 @@ import { AIProviderError, type AIProvider } from "./types.ts";
 const adapters = {default:"aven-general",lifePlanning:"aven-life",financiality:"aven-finance",wellness:"aven-wellness"};
 
 export function localProvider(token:string):AIProvider {
+  const workerPort = process.env.AVEN_RUN === "portable" ? 18796 : 18794;
   return {
     name:"local",
     async complete({mode,task,messages,signal,maxOutputTokens,thinkingLevel}) {
@@ -12,7 +13,7 @@ export function localProvider(token:string):AIProvider {
       const turns=messages.filter(m=>m.role!=="system");
       if (costs) turns.push({role:"user",content:"Verified calculation below. Only explain the general trade-off of buying in bulk in one sentence. Do not repeat numbers or rank the options.\n"+costs});
       try {
-        const response=await fetch("http://127.0.0.1:18794/generate",{
+        const response=await fetch(`http://127.0.0.1:${workerPort}/generate`,{
           method:"POST",signal,redirect:"error",
           headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
           body:JSON.stringify({mode,task,messages:turns,detail:thinkingLevel==="high",limit:Math.min(maxOutputTokens,task==="extract"?512:thinkingLevel==="high"?352:240)})
