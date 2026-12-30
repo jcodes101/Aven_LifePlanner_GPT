@@ -2,7 +2,7 @@ import { runtimeConfig } from "../config/runtime";
 import type { ChatMessage } from "../types";
 
 export const LIFE_PLANNING_ENDPOINT = "/api/chat/life-planning";
-export const CLIENT_TIMEOUT_MS = 45000;
+export const CLIENT_TIMEOUT_MS = 195000;
 // Stay safely inside the server's validation limits (40 turns / 24k chars).
 export const CONTEXT_LIMITS = { maxMessages: 20, maxChars: 16000, maxMessageChars: 4000 };
 
@@ -91,7 +91,7 @@ function errorFromStatus(status: number, code: unknown, message: unknown) {
   if (code === "ai_not_configured") {
     return new LifePlanningApiError(
       "not_configured",
-      "Life Planning AI isn't set up on the server yet, so no reply was generated.",
+      "Aven's AI isn't set up on the server yet, so no reply was generated.",
     );
   }
   if (code === "ai_blocked") {
@@ -120,7 +120,7 @@ function errorFromStatus(status: number, code: unknown, message: unknown) {
   }
   return new LifePlanningApiError(
     "server",
-    "Aven's Life Planning service ran into a problem. Please try again.",
+    "Aven's AI service ran into a problem. Please try again.",
   );
 }
 
@@ -129,11 +129,17 @@ export async function sendLifePlanningMessage(
   {
     signal,
     timeoutMs = CLIENT_TIMEOUT_MS,
+    thinkingLevel,
+    mode,
+    task,
     endpoint = resolveEndpoint(),
     fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
   }: {
     signal?: AbortSignal;
     timeoutMs?: number;
+    thinkingLevel?: string;
+    mode?: string;
+    task?: "compare";
     endpoint?: string | null;
     fetchImpl?: typeof fetch;
   } = {},
@@ -141,7 +147,7 @@ export async function sendLifePlanningMessage(
   if (!endpoint) {
     throw new LifePlanningApiError(
       "not_configured",
-      "Life Planning AI isn't connected in this version of Aven yet, so no reply was generated.",
+      "Aven's AI isn't connected in this version of the app yet, so no reply was generated.",
     );
   }
 
@@ -164,7 +170,12 @@ export async function sendLifePlanningMessage(
       response = await fetchImpl(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({
+          messages,
+          ...(mode ? { mode } : {}),
+          ...(task ? { task } : {}),
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+        }),
         signal: controller.signal,
       });
     } catch {
@@ -179,7 +190,7 @@ export async function sendLifePlanningMessage(
       }
       throw new LifePlanningApiError(
         "network",
-        "Couldn't reach Aven's Life Planning service. Check your connection and try again.",
+        "Couldn't reach Aven's AI service. Check your connection and try again.",
       );
     }
 

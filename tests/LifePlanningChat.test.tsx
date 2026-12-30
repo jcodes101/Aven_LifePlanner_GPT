@@ -161,7 +161,7 @@ describe("Life Planning AI chat", () => {
 
     deferredFetch();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    act(() => jest.advanceTimersByTime(45000));
+    act(() => jest.advanceTimersByTime(195000));
     await flush();
     expect(screen.getByRole("alert")).toHaveTextContent("took too long");
   });
@@ -175,7 +175,7 @@ describe("Life Planning AI chat", () => {
     await flush();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Life Planning AI isn't set up on the server yet, so no reply was generated.",
+      "Aven's AI isn't set up on the server yet, so no reply was generated.",
     );
     expect(screen.getAllByText(/Plan my year/)).toHaveLength(1);
   });
@@ -258,7 +258,7 @@ describe("Life Planning AI chat", () => {
       target: { files: [new File(["pdf"], "resume.pdf", { type: "application/pdf" })] },
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Life Planning AI can't read attachments yet.",
+      "Aven can't read attachments yet.",
     );
 
     send("Review my resume");
@@ -267,16 +267,45 @@ describe("Life Planning AI chat", () => {
     );
   });
 
-  test("keeps other modes on their placeholder replies", async () => {
-    const fetchMock = jest.fn();
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  test("sends other modes through the real AI backend too, with the right mode", async () => {
+    const { mock, calls } = deferredFetch();
     await enterLifePlanning();
     fireEvent.click(screen.getByRole("button", { name: "FINANCIALITY" }));
     send("Budget help");
-    act(() => jest.advanceTimersByTime(5000));
     await flush();
 
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/look at your spending/)).toBeInTheDocument();
+    expect(mock.mock.calls[0][0]).toBe(ENDPOINT);
+    expect(calls[0].body).toMatchObject({ mode: "financiality" });
+
+    calls[0].resolve(reply("Let's look at your spending together."));
+    await flush();
+    expect(screen.getByText("Let's look at your spending together.")).toBeInTheDocument();
+  });
+
+  test("sending with Deep Thinking enabled sets thinkingLevel to high", async () => {
+    const { mock, calls } = deferredFetch();
+    await enterLifePlanning();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    send("Help me plan my next semester.");
+    await flush();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ thinkingLevel: "high" });
+
+    act(() => calls[0].resolve(reply("Here is a plan.")));
+    await flush();
+
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  test("sending with Deep Thinking off omits thinkingLevel", async () => {
+    const { calls } = deferredFetch();
+    await enterLifePlanning();
+
+    send("Help me plan my next semester.");
+    await flush();
+
+    expect(calls[0].body).not.toHaveProperty("thinkingLevel");
   });
 });

@@ -99,6 +99,62 @@ describe("Gemini provider", () => {
     expect(body.contents).toHaveLength(3);
   });
 
+  test("sets responseMimeType to application/json when responseFormat is json", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "{}" }]));
+    const provider = providerWith(fetchImpl, null);
+    await provider.complete({ ...request, responseFormat: "json" });
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body as string);
+    expect(body.generationConfig).toEqual({
+      maxOutputTokens: 4096,
+      responseMimeType: "application/json",
+    });
+  });
+
+  test("sends tools and forces the named function when forceTool is set", async () => {
+    const fetchImpl = jest.fn(async () =>
+      geminiReply([{ functionCall: { name: "save_goals", args: { goals: [] } } }]),
+    );
+    const provider = providerWith(fetchImpl, null);
+
+    await provider.complete({
+      ...request,
+      tools: [{ name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } }],
+      forceTool: "save_goals",
+    });
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body as string);
+    expect(body.tools).toEqual([
+      {
+        functionDeclarations: [
+          { name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } },
+        ],
+      },
+    ]);
+    expect(body.toolConfig).toEqual({
+      functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["save_goals"] },
+    });
+  });
+
+  test("returns a toolCall instead of throwing, even though there is no text", async () => {
+    const fetchImpl = jest.fn(async () =>
+      geminiReply([{ functionCall: { name: "save_goals", args: { goals: [{ title: "Become a nurse" }] } } }]),
+    );
+    const provider = providerWith(fetchImpl, null);
+
+    const result = await provider.complete({
+      ...request,
+      tools: [{ name: "save_goals", description: "Save goals.", parameters: { type: "OBJECT" } }],
+      forceTool: "save_goals",
+    });
+
+    expect(result.toolCall).toEqual({
+      name: "save_goals",
+      arguments: { goals: [{ title: "Become a nurse" }] },
+    });
+    expect(result.content).toBe("");
+  });
+
   test("omits thinkingConfig when no level is set and accepts models/ prefixes", async () => {
     const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }], { modelVersion: undefined }));
     const provider = createGeminiProvider({
@@ -113,6 +169,26 @@ describe("Gemini provider", () => {
     expect(url).toBe("https://proxy.example/v1beta/models/gemini-3.5-flash-lite:generateContent");
     expect(JSON.parse(init.body as string).generationConfig).toEqual({ maxOutputTokens: 4096 });
     expect(result.model).toBe("models/gemini-3.5-flash-lite");
+  });
+
+  test("a per-request thinkingLevel overrides the provider's configured default", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }]));
+    const provider = providerWith(fetchImpl, "low");
+
+    await provider.complete({ ...request, thinkingLevel: "high" });
+
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "high" });
+  });
+
+  test("an explicit per-request thinkingLevel of null disables thinking even with a configured default", async () => {
+    const fetchImpl = jest.fn(async () => geminiReply([{ text: "ok" }]));
+    const provider = providerWith(fetchImpl, "low");
+
+    await provider.complete({ ...request, thinkingLevel: null });
+
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.thinkingConfig).toBeUndefined();
   });
 
   test("retries once without thinkingConfig when the model rejects it, then remembers", async () => {

@@ -1,3 +1,4 @@
+import { SharedPlan } from "./components/chat/SharedPlan";
 import {
   AnimatePresence,
   LayoutGroup,
@@ -15,12 +16,16 @@ import {
 import { AuthScreen } from "./components/auth/AuthScreen";
 import { AvenLogo, AvenRing } from "./components/branding/AvenLogo";
 import { ChatBox } from "./components/chat/ChatBox";
+import { PlanModal } from "./components/chat/PlanModal";
+import { WhatIfModal } from "./components/chat/WhatIfModal";
 import { RecentChatsModal } from "./components/chat/RecentChatsModal";
 import { MoreMenu } from "./components/navigation/MoreMenu";
 import { SettingsModal, type AppSettings } from "./components/settings/SettingsModal";
-import { MODE_ORDER, MODE_THEMES, MOCK_RESPONSES } from "./constants/modes";
+import { MODE_ORDER, MODE_THEMES } from "./constants/modes";
 import { useConversations } from "./hooks/useConversations";
+import { useGoals } from "./hooks/useGoals";
 import { createLocalConversationStore } from "./services/conversationStore";
+import { createLocalGoalStore } from "./services/goalStore";
 import {
   LifePlanningApiError,
   buildApiMessages,
@@ -33,6 +38,8 @@ import type {
   VoiceStatus,
 } from "./types";
 import { createId } from "./utils/conversations";
+import { backgroundLoopTransition } from "./utils/backgroundMotion";
+import { useTabVisible } from "./hooks/useTabVisible";
 
 type ChatError = {
   conversationId: string;
@@ -41,7 +48,8 @@ type ChatError = {
 };
 
 const ATTACHMENTS_NOT_READ_NOTICE =
-  "Life Planning AI can't read attachments yet. Only the file names are shared with it.";
+  "Aven can't read attachments yet. Only the file names are shared with it.";
+
 const SETTINGS_STORAGE_KEY = "aven-settings";
 const DEFAULT_SETTINGS: AppSettings = {
   appearance: "system",
@@ -207,9 +215,13 @@ function AvenHome({
   voiceStatus,
   voiceMessage,
   onVoiceToggle,
+  deepThinkingEnabled,
+  onToggleDeepThinking,
   onRecentChats,
   onSettings,
   onNewChat,
+  onViewPlan,
+  onWhatIf,
   sendDisabled,
   chatError,
   notices,
@@ -231,9 +243,13 @@ function AvenHome({
   voiceStatus: VoiceStatus;
   voiceMessage: string;
   onVoiceToggle: () => void;
+  deepThinkingEnabled: boolean;
+  onToggleDeepThinking: () => void;
   onRecentChats: () => void;
   onSettings: () => void;
   onNewChat: () => void;
+  onViewPlan?: () => void;
+  onWhatIf?: () => void;
   sendDisabled: boolean;
   chatError: { message: string; onRetry?: () => void } | null;
   notices: string[];
@@ -368,10 +384,14 @@ function AvenHome({
             voiceStatus={voiceStatus}
             voiceMessage={voiceMessage}
             onVoiceToggle={onVoiceToggle}
+            deepThinkingEnabled={deepThinkingEnabled}
+            onToggleDeepThinking={onToggleDeepThinking}
             sendDisabled={sendDisabled}
             error={chatError}
             notices={notices}
             onNewChat={onNewChat}
+            onViewPlan={onViewPlan}
+            onWhatIf={onWhatIf}
             composerRef={composerRef}
           />
         </motion.div>
@@ -385,7 +405,9 @@ function AvenHome({
 }
 
 function App() {
+  const [lastModel,setLastModel]=useState("");
   const prefersReducedMotion = useReducedMotion();
+  const tabVisible = useTabVisible();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [screen, setScreen] = useState<"auth" | "intro" | "home" | "signout">(
@@ -404,10 +426,13 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsSaveError, setSettingsSaveError] = useState("");
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [whatIfModalOpen, setWhatIfModalOpen] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
+  const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
   const chats = useConversations();
-  const responseTimer = useRef<number | null>(null);
+  const goals = useGoals();
   const signOutTimer = useRef<number | null>(null);
   const screenTransitionTimer = useRef<number | null>(null);
   const speechRecognition = useRef<SpeechRecognitionLike | null>(null);
@@ -479,9 +504,6 @@ function App() {
   useEffect(() => {
     const urls = previewUrls.current;
     return () => {
-      if (responseTimer.current !== null) {
-        window.clearTimeout(responseTimer.current);
-      }
       replyController.current?.abort();
       if (signOutTimer.current !== null) {
         window.clearTimeout(signOutTimer.current);
@@ -621,6 +643,7 @@ function App() {
     }
 
     chats.openStore(createLocalConversationStore(username));
+    goals.openStore(createLocalGoalStore(username));
     setScreenTransitioning(true);
     setScreen("intro");
     window.setTimeout(() => {
@@ -633,10 +656,6 @@ function App() {
   };
 
   const cancelPendingReply = () => {
-    if (responseTimer.current !== null) {
-      window.clearTimeout(responseTimer.current);
-      responseTimer.current = null;
-    }
     activeRequestId.current = null;
     replyController.current?.abort();
     replyController.current = null;
@@ -657,9 +676,11 @@ function App() {
     resetComposer();
   };
 
-  const requestLifePlanningReply = (
+  const requestAiReply = (
     conversationId: string,
+    mode: ThemeKey,
     history: ChatMessage[],
+    thinkingLevel?: string,
   ) => {
     const requestId = ++requestCounter.current;
     const controller = new AbortController();
@@ -671,10 +692,13 @@ function App() {
 
     sendLifePlanningMessage(buildApiMessages(history), {
       signal: controller.signal,
+      thinkingLevel,
+      mode,
     })
       .then((reply) => {
         if (activeRequestId.current !== requestId) return;
-        chats.addMessage(conversationId, "lifePlanning", {
+        setLastModel(reply.provider+' '+reply.model);
+        chats.addMessage(conversationId, mode, {
           id: createId(),
           role: "aven",
           text: reply.content,
@@ -708,8 +732,7 @@ function App() {
     const text = draft.trim();
     if (
       (!text && attachments.length === 0) ||
-      activeRequestId.current !== null ||
-      responseTimer.current !== null
+      activeRequestId.current !== null
     ) {
       return;
     }
@@ -731,26 +754,12 @@ function App() {
     setAttachments([]);
     setAttachmentError("");
 
-    if (selectedMode === "lifePlanning") {
-      requestLifePlanningReply(conversationId, history);
-      return;
-    }
-
-    // Other modes still use their placeholder replies until their owners
-    // connect them to a real backend.
-    setPendingReply({ conversationId });
-    setChatError(null);
-    const responseMode = selectedMode;
-    responseTimer.current = window.setTimeout(() => {
-      responseTimer.current = null;
-      chats.addMessage(conversationId, responseMode, {
-        id: createId(),
-        role: "aven",
-        text: MOCK_RESPONSES[responseMode],
-        createdAt: new Date().toISOString(),
-      });
-      setPendingReply(null);
-    }, 5000);
+    requestAiReply(
+      conversationId,
+      selectedMode,
+      history,
+      deepThinkingEnabled ? "high" : undefined,
+    );
   };
 
   const handleRetry = () => {
@@ -758,7 +767,12 @@ function App() {
     const lastMessage =
       activeConversation.messages[activeConversation.messages.length - 1];
     if (lastMessage?.role !== "user") return;
-    requestLifePlanningReply(activeConversation.id, activeConversation.messages);
+    requestAiReply(
+      activeConversation.id,
+      activeConversation.mode,
+      activeConversation.messages,
+      deepThinkingEnabled ? "high" : undefined,
+    );
   };
 
   const handleModeChange = (mode: ThemeKey) => {
@@ -794,7 +808,10 @@ function App() {
     leaveConversation();
     clearAllPreviewUrls();
     chats.closeStore();
+    goals.closeStore();
     setRecentChatsOpen(false);
+    setPlanModalOpen(false);
+    setWhatIfModalOpen(false);
     setScreenTransitioning(true);
     setScreen("signout");
     setSelectedMode("default");
@@ -826,17 +843,14 @@ function App() {
   };
 
   const lastMessage = messages[messages.length - 1];
-  const awaitingLifePlanningReply =
-    activeConversation?.mode === "lifePlanning" &&
-    lastMessage?.role === "user" &&
-    !thinking;
+  const awaitingAiReply = lastMessage?.role === "user" && !thinking;
   const visibleChatError =
     chatError && chatError.conversationId === chats.activeId
       ? {
           message: chatError.message,
           onRetry: chatError.retryable ? handleRetry : undefined,
         }
-      : awaitingLifePlanningReply
+      : awaitingAiReply
         ? {
             message: "Aven hasn't replied to your last message yet.",
             onRetry: handleRetry,
@@ -844,9 +858,8 @@ function App() {
         : null;
   const notices = [
     ...(chats.storageNotice ? [chats.storageNotice] : []),
-    ...(selectedMode === "lifePlanning" && attachments.length > 0
-      ? [ATTACHMENTS_NOT_READ_NOTICE]
-      : []),
+    ...(goals.storageNotice ? [goals.storageNotice] : []),
+    ...(attachments.length > 0 ? [ATTACHMENTS_NOT_READ_NOTICE] : []),
   ];
 
   return (
@@ -879,32 +892,23 @@ function App() {
             exit={{ opacity: 0 }}
             transition={{
               opacity: { duration: 0.85 },
-              scale: prefersReducedMotion
-                ? { duration: 0 }
-                : { duration: 15, repeat: Infinity, ease: "easeInOut" },
+              scale: backgroundLoopTransition(15, {
+                reducedMotion: prefersReducedMotion ?? false,
+                paused: !tabVisible,
+              }),
             }}
           />
         </AnimatePresence>
         <motion.div
-          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,var(--env-glow)_0%,transparent_38%)] opacity-90 blur-[30px]"
+          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,var(--env-glow)_0%,transparent_38%),radial-gradient(circle_at_center,rgba(255,255,255,0.35)_0%,transparent_56%)] opacity-85 blur-[26px]"
           style={{
             ["--env-glow" as string]: MODE_THEMES[selectedMode].background.glow,
           }}
-          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.14, 1] }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: 18, repeat: Infinity, ease: "easeInOut" }
-          }
-        />
-        <motion.div
-          className="absolute -inset-[18%_-10%] bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.35)_0%,transparent_56%)] opacity-80 blur-[18px]"
-          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.08, 1] }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: 12, repeat: Infinity, ease: "easeInOut" }
-          }
+          animate={{ scale: prefersReducedMotion ? 1 : [1, 1.12, 1] }}
+          transition={backgroundLoopTransition(16, {
+            reducedMotion: prefersReducedMotion ?? false,
+            paused: !tabVisible,
+          })}
         />
       </motion.div>
 
@@ -947,9 +951,19 @@ function App() {
               voiceStatus={voiceStatus}
               voiceMessage={voiceMessage}
               onVoiceToggle={handleVoiceToggle}
+              deepThinkingEnabled={deepThinkingEnabled}
+              onToggleDeepThinking={() =>
+                setDeepThinkingEnabled((current) => !current)
+              }
               onRecentChats={() => setRecentChatsOpen(true)}
               onSettings={() => setSettingsOpen(true)}
               onNewChat={handleNewChat}
+              onViewPlan={
+                selectedMode === "lifePlanning" ? () => setPlanModalOpen(true) : undefined
+              }
+              onWhatIf={
+                selectedMode === "lifePlanning" ? () => setWhatIfModalOpen(true) : undefined
+              }
               sendDisabled={thinking}
               chatError={visibleChatError}
               notices={notices}
@@ -958,6 +972,7 @@ function App() {
           )}
         </AnimatePresence>
       </LayoutGroup>
+      {screen==="home" && <SharedPlan key={username} user={username} source={selectedMode+" ? "+(chats.activeId??"manual")} goals={goals.goalsFor(chats.activeId)} model={lastModel}/>}
       <RecentChatsModal
         open={screen === "home" && recentChatsOpen}
         conversations={chats.conversations}
@@ -973,6 +988,28 @@ function App() {
         onChange={handleSettingsChange}
         onClose={() => setSettingsOpen(false)}
         onReset={() => handleSettingsChange(DEFAULT_SETTINGS)}
+      />
+      <PlanModal
+        open={screen === "home" && planModalOpen}
+        conversationId={chats.activeId}
+        apiMessages={buildApiMessages(messages)}
+        savedGoals={goals.goalsFor(chats.activeId)}
+        onExtracted={(extracted) => {
+          if (chats.activeId) goals.saveGoals(chats.activeId, extracted);
+        }}
+        onToggleMilestone={goals.toggleMilestone}
+        onUpdateGoal={goals.updateGoal}
+        onDeleteGoal={goals.deleteGoal}
+        onAddMilestone={goals.addMilestone}
+        onUpdateMilestone={goals.updateMilestone}
+        onDeleteMilestone={goals.deleteMilestone}
+        onAddGoal={goals.addGoal}
+        onClose={() => setPlanModalOpen(false)}
+      />
+      <WhatIfModal
+        open={screen === "home" && whatIfModalOpen}
+        history={messages}
+        onClose={() => setWhatIfModalOpen(false)}
       />
     </div>
     </MotionConfig>

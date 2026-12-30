@@ -2,6 +2,12 @@
 
 Aven is an AI life planning application concept designed to help people understand where their habits, decisions, and goals may lead over time. Instead of prescribing what someone should do, Aven is built around questions like: “Where am I heading if I continue on my current path?” and “What could change if I adjust one part of my life?”
 
+## Local December 29 release
+
+The four trained adapters use Qwen3-0.6B and run locally. On Windows with Python 3.11 and Node 22.9+, place the private adapter ZIP next to the checkout, run `.\Setup-Aven.cmd`, then `node local.mjs --portable`. Open [the local app](http://127.0.0.1:5174/). The GitHub repository contains the installer, code and measurements. Obtain the private adapter ZIP separately. Setup downloads the pinned base and dependencies on first use.
+
+Read the [setup and blind comparison guide](ml/PORTABLE.md) and [measured training results](ml/RESULTS.md). The hosted demo below is separate from this local release.
+
 ## Live Demo
 
 [Click Here](https://jcodes101.github.io/Aven_LifePlanner_GPT/)

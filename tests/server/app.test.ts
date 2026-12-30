@@ -11,6 +11,9 @@ import {
 } from "../../server/ai/types.ts";
 import { loadConfig, type ServerConfig } from "../../server/config.ts";
 import { LIFE_PLANNING_SYSTEM_PROMPT } from "../../server/prompts/lifePlanning.ts";
+import { GENERAL_SYSTEM_PROMPT } from "../../server/prompts/general.ts";
+import { FINANCIALITY_SYSTEM_PROMPT } from "../../server/prompts/financiality.ts";
+import { WELLNESS_SYSTEM_PROMPT } from "../../server/prompts/wellness.ts";
 
 const ORIGIN = "http://localhost:5173";
 const SECRET = "sk-test-secret-should-never-leak";
@@ -101,6 +104,65 @@ describe("POST /api/chat/life-planning", () => {
     // The full multi-turn history follows the system prompt, in order.
     expect(request.messages.slice(1)).toEqual(validBody.messages);
     expect(request.maxOutputTokens).toBeGreaterThan(0);
+  });
+
+  test("forwards a valid thinkingLevel from the request body to the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, thinkingLevel: "high" });
+
+    expect(response.status).toBe(200);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.thinkingLevel).toBe("high");
+  });
+
+  test("raises the token/timeout budget when thinkingLevel is high", async () => {
+    await start();
+    const highResponse = await post({ ...validBody, thinkingLevel: "high" });
+    expect(highResponse.status).toBe(200);
+    const highRequest = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(highRequest.maxOutputTokens).toBeGreaterThanOrEqual(8192);
+
+    const defaultResponse = await post(validBody);
+    expect(defaultResponse.status).toBe(200);
+    const defaultRequest = provider.complete.mock.calls[1][0] as CompletionRequest;
+    expect(defaultRequest.maxOutputTokens).toBeLessThan(8192);
+  });
+
+  test("defaults to the Life Planning system prompt when mode is omitted", async () => {
+    await start();
+    await post(validBody);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content.startsWith(LIFE_PLANNING_SYSTEM_PROMPT)).toBe(true);
+  });
+
+  test.each([
+    ["default", GENERAL_SYSTEM_PROMPT],
+    ["financiality", FINANCIALITY_SYSTEM_PROMPT],
+    ["wellness", WELLNESS_SYSTEM_PROMPT],
+    ["lifePlanning", LIFE_PLANNING_SYSTEM_PROMPT],
+  ])("uses the %s system prompt for that mode", async (mode, expectedPrompt) => {
+    await start();
+    const response = await post({ ...validBody, mode });
+    expect(response.status).toBe(200);
+    const request = provider.complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[0].content.startsWith(expectedPrompt)).toBe(true);
+  });
+
+  test("rejects an invalid mode with 400 and never calls the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, mode: "astrology" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+    expect(provider.complete).not.toHaveBeenCalled();
+  });
+
+  test("rejects an invalid thinkingLevel with 400 and never calls the provider", async () => {
+    await start();
+    const response = await post({ ...validBody, thinkingLevel: "extreme" });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+    expect(provider.complete).not.toHaveBeenCalled();
   });
 
   test("allows requests without an Origin header (non-browser clients)", async () => {

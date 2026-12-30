@@ -126,6 +126,36 @@ error bodies are not forwarded to the browser. Requests are limited by size,
 rate, and origin, responses are `no-store`, and the provider call is aborted
 if the browser disconnects.
 
+The chat endpoint's request body also accepts an optional `thinkingLevel`
+field (`"minimal" | "low" | "medium" | "high"`), which overrides
+`AI_THINKING_LEVEL` for that one request only. This is what the UI's Deep
+Thinking toggle sends. A `"high"` request also gets a larger token budget and
+a longer timeout on the server (at least 8192 tokens and 45s, versus the
+configured defaults), since Gemini's thinking tokens count toward
+`AI_MAX_OUTPUT_TOKENS` and a deeper answer takes longer.
+
+### Goal extraction endpoint
+
+`POST /api/life-planning/goals`
+
+Same request shape as the chat endpoint (`{ "messages": [...] }`), except the
+last message does **not** need to be from the user — a normal Life Planning
+conversation ends with Aven's reply, and this endpoint is called to summarize
+that conversation into goals.
+
+Success (200):
+
+```json
+{ "goals": [
+  { "id": "...", "title": "...",
+    "milestones": [{ "id": "...", "title": "...", "targetDate": "2027-05-01" }] }
+] }
+```
+
+Uses the same error codes as the chat endpoint
+(400/403/413/415/422/429/503/504/502). If the model's reply isn't valid JSON
+(or doesn't match the expected shape), it returns `502 ai_provider_error`.
+
 ## AI provider: Gemini (free tier)
 
 Gemini is the default provider because Google AI Studio offers a free tier.

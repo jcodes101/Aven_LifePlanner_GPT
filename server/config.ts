@@ -4,6 +4,7 @@ export type ServerConfig = {
   trustProxy: boolean;
   ai: {
     provider: string;
+    workerToken?: string | null;
     model: string | null;
     fallbackModels: string[];
     timeoutMs: number;
@@ -50,13 +51,14 @@ export function loadConfig(
       : DEFAULT_DEV_ORIGINS,
     trustProxy: env.TRUST_PROXY === "true",
     ai: {
-      provider: (readString(env.AI_PROVIDER) ?? "gemini").toLowerCase(),
+      provider: (readString(env.AI_PROVIDER) ?? "local").toLowerCase(),
+      workerToken: readString(env.AVEN_WORKER_TOKEN),
       model: readString(env.AI_MODEL),
       fallbackModels: (readString(env.AI_FALLBACK_MODELS) ?? "")
         .split(",")
         .map((model) => model.trim())
         .filter(Boolean),
-      timeoutMs: readInt(env.AI_TIMEOUT_MS, 30000, { min: 1000, max: 120000 }),
+      timeoutMs: readInt(env.AI_TIMEOUT_MS, 180000, { min: 1000, max: 300000 }),
       // Generous by default: on Gemini, thinking tokens count toward this.
       maxOutputTokens: readInt(env.AI_MAX_OUTPUT_TOKENS, 4096, {
         min: 100,

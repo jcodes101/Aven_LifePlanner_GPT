@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "../src/App";
 import { storageKeyFor } from "../src/services/conversationStore";
+import { storageKeyForGoals } from "../src/services/goalStore";
 import type { Conversation } from "../src/types";
 
 async function flush() {
@@ -31,13 +32,21 @@ function openRecentChats() {
   return screen.getByRole("dialog", { name: "Recent Chats" });
 }
 
-// Sends a message in a placeholder mode and lets its mock reply arrive.
+// Mirrors each mode's canned AI reply, so existing assertions on reply text
+// keep working against the real (now fetch-backed) request path.
+const AI_REPLY_BY_MODE: Record<string, string> = {
+  default: "Let's look at the patterns in your life together.",
+  financiality: "I can help you look at your spending and saving together.",
+  wellness: "Let's look at your current routines together.",
+  lifePlanning: "Here's a plan.",
+};
+
+// Sends a message and lets its (fetch-mocked) AI reply arrive.
 async function sendMockMessage(text: string) {
   fireEvent.change(screen.getByLabelText("Message Aven"), {
     target: { value: text },
   });
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  act(() => jest.advanceTimersByTime(5000));
   await flush();
 }
 
@@ -67,16 +76,31 @@ function seedStorage(username: string, conversations: Conversation[]) {
   );
 }
 
+const originalFetch = globalThis.fetch;
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date(2026, 10, 22, 9, 0));
   URL.createObjectURL = jest.fn(() => `blob:preview-${Math.random()}`);
   URL.revokeObjectURL = jest.fn();
+  globalThis.fetch = jest.fn(async (_url: string, init: RequestInit) => {
+    const { mode } = JSON.parse(init.body as string) as { mode?: string };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        message: { role: "assistant", content: AI_REPLY_BY_MODE[mode ?? "lifePlanning"] },
+        model: "test-model",
+        provider: "gemini",
+      }),
+    };
+  }) as unknown as typeof fetch;
 });
 
 afterEach(() => {
   jest.clearAllTimers();
   jest.useRealTimers();
+  globalThis.fetch = originalFetch;
 });
 
 describe("Recent Chats modal", () => {
@@ -174,7 +198,9 @@ describe("Recent Chats modal", () => {
     const dialog = openRecentChats();
     fireEvent.click(within(dialog).getByRole("button", { name: /Plan my week/ }));
     expect(screen.getByText("Plan my week")).toBeInTheDocument();
-    expect(screen.getByText(/Let's look at the patterns/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Let's look at the patterns in your life together."),
+    ).toBeInTheDocument();
   });
 
   test("does not show one simulated user's chats to another", async () => {
@@ -241,6 +267,15 @@ describe("Recent Chats modal", () => {
 
     await sendMockMessage("Fresh start");
     expect(within(openRecentChats()).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  test("surfaces a goal-storage notice when saved goals are corrupted", async () => {
+    window.localStorage.setItem(storageKeyForGoals("planner"), "%%%not-json");
+    await enterApp();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Some saved goals were unreadable",
+    );
   });
 
   test("warns when a chat cannot be saved", async () => {

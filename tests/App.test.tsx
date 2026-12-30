@@ -235,24 +235,62 @@ describe("Aven interface", () => {
     expect(screen.getByLabelText("Message Aven")).toHaveValue("");
   });
 
+  test("only shows the Plan/What-If buttons in Life Planning mode", () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(
+      () => new Promise(() => {}),
+    ) as unknown as typeof fetch;
+
+    enterApp();
+    fireEvent.click(screen.getByRole("button", { name: "FINANCIALITY" }));
+    fireEvent.change(screen.getByLabelText("Message Aven"), {
+      target: { value: "Help me budget" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(screen.getByText("Help me budget")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View my plan" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compare two paths" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "LIFE PLANNING" }));
+    fireEvent.change(screen.getByLabelText("Message Aven"), {
+      target: { value: "I want to become a nurse by 2028." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(screen.getByText("I want to become a nurse by 2028.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View my plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare two paths" })).toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
+  });
+
   test("removes Search and toggles the Deep thinking glow state", () => {
     enterApp();
     expect(
       screen.queryByRole("button", { name: "Search" }),
     ).not.toBeInTheDocument();
-    const deepThinking = screen.getByRole("button", { name: "Deep thinking" });
-    expect(deepThinking).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(deepThinking);
-    expect(deepThinking).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(deepThinking);
-    expect(deepThinking).toHaveAttribute("aria-pressed", "false");
+    // The toggle now lives in App, and this test setup's framer-motion mock
+    // remounts motion subtrees on App-level state changes, so re-query after
+    // each click rather than reusing a stale node reference.
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    expect(
+      screen.getByRole("button", { name: "Deep thinking" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
   test("uses the selected mode palette for the Deep thinking spark", () => {
     enterApp();
     fireEvent.click(screen.getByRole("button", { name: "WELLNESS & HEALTH" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deep thinking" }));
+    // Re-query: the test framer-motion mock remounts motion subtrees when
+    // App-level state (the lifted Deep Thinking toggle) changes.
     const deepThinking = screen.getByRole("button", { name: "Deep thinking" });
-    fireEvent.click(deepThinking);
 
     const gradientStops = deepThinking.querySelectorAll("linearGradient stop");
     expect(gradientStops).toHaveLength(4);
@@ -436,7 +474,18 @@ describe("Aven interface", () => {
     expect(screen.getByLabelText("Message Aven")).toHaveValue("");
   });
 
-  test("displays the AI accuracy note and returns the mock response", () => {
+  test("displays the AI accuracy note and returns the real AI reply", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        message: { role: "assistant", content: "Here's what I'm noticing." },
+        model: "test-model",
+        provider: "gemini",
+      }),
+    })) as unknown as typeof fetch;
+
     enterApp();
     expect(
       screen.getByText(
@@ -447,12 +496,13 @@ describe("Aven interface", () => {
       target: { value: "Help me plan" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    act(() => jest.advanceTimersByTime(5000));
-    expect(
-      screen.getByText(
-        "Let's look at the patterns in your life and explore what direction feels most aligned for you right now.",
-      ),
-    ).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Here's what I'm noticing.")).toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
   });
 
   test("supports multiline chat drafts and keeps Shift+Enter in the draft", () => {
@@ -471,7 +521,16 @@ describe("Aven interface", () => {
     expect(screen.queryByText("A longer thought that wraps")).toBeNull();
   });
 
-  test("shows the theme-colored circular AI thinking indicator while responding", () => {
+  test("shows the theme-colored circular AI thinking indicator while responding", async () => {
+    const originalFetch = globalThis.fetch;
+    let resolveFetch: (value: unknown) => void = () => {};
+    globalThis.fetch = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    ) as unknown as typeof fetch;
+
     enterApp();
     fireEvent.click(screen.getByRole("button", { name: "WELLNESS & HEALTH" }));
     fireEvent.change(screen.getByLabelText("Message Aven"), {
@@ -491,9 +550,23 @@ describe("Aven interface", () => {
         "conic-gradient(from 0deg, #f5d9c8, #fce7ee, #edf7d8, #f6d7b8, #f5d9c8)",
     });
 
-    act(() => jest.advanceTimersByTime(5000));
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message: { role: "assistant", content: "Noted." },
+          model: "test-model",
+          provider: "gemini",
+        }),
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(
       screen.queryByRole("status", { name: "Aven is thinking" }),
     ).not.toBeInTheDocument();
+
+    globalThis.fetch = originalFetch;
   });
 });
