@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AIProviderError, type AIProvider } from "./ai/types.ts";
 import type { ServerConfig } from "./config.ts";
@@ -5,11 +6,35 @@ import {
   LIFE_PLANNING_PROMPT_VERSION,
   buildLifePlanningSystemPrompt,
 } from "./prompts/lifePlanning.ts";
+import { GENERAL_PROMPT_VERSION, buildGeneralSystemPrompt } from "./prompts/general.ts";
+import {
+  FINANCIALITY_PROMPT_VERSION,
+  buildFinancialitySystemPrompt,
+} from "./prompts/financiality.ts";
+import { WELLNESS_PROMPT_VERSION, buildWellnessSystemPrompt } from "./prompts/wellness.ts";
+import {
+  GOAL_EXTRACTION_PROMPT_VERSION,
+  buildGoalExtractionSystemPrompt,
+  SAVE_GOALS_TOOL,
+} from "./prompts/goalExtraction.ts";
 import { createRateLimiter } from "./rateLimit.ts";
-import { validateLifePlanningRequest } from "./validation.ts";
+import { validateLifePlanningRequest, type ChatMode } from "./validation.ts";
+
+// Each chat mode gets its own server-side system prompt and version tag, so a
+// client can never choose or override the prompt it's coached with.
+const SYSTEM_PROMPTS_BY_MODE: Record<
+  ChatMode,
+  { version: string; build: (now: Date) => string }
+> = {
+  default: { version: GENERAL_PROMPT_VERSION, build: buildGeneralSystemPrompt },
+  financiality: { version: FINANCIALITY_PROMPT_VERSION, build: buildFinancialitySystemPrompt },
+  wellness: { version: WELLNESS_PROMPT_VERSION, build: buildWellnessSystemPrompt },
+  lifePlanning: { version: LIFE_PLANNING_PROMPT_VERSION, build: buildLifePlanningSystemPrompt },
+};
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const LIFE_PLANNING_PATH = "/api/chat/life-planning";
+export const GOAL_EXTRACTION_PATH = "/api/life-planning/goals";
 
 export type ErrorCode =
   | "not_found"
@@ -36,6 +61,92 @@ export type LifePlanningSuccess = {
 export type ApiErrorBody = { error: { code: ErrorCode; message: string } };
 
 export type Logger = Pick<Console, "info" | "warn" | "error">;
+
+export type GoalMilestone = {
+  id: string;
+  title: string;
+  targetDate: string | null;
+};
+
+export type Goal = {
+  id: string;
+  title: string;
+  currentStanding: string;
+  targetTimeframe: string;
+  milestones: GoalMilestone[];
+};
+
+const GOAL_TEXT_FIELD_MAX_CHARS = 200;
+const DEFAULT_GOAL_TEXT_FIELD = "Not specified";
+
+function sanitizeGoalTextField(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_GOAL_TEXT_FIELD;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, GOAL_TEXT_FIELD_MAX_CHARS) : DEFAULT_GOAL_TEXT_FIELD;
+}
+
+function stripCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+// Parses the model's JSON reply into Goals, assigning server-side ids (the
+// model is never trusted to produce stable, unique ids) and enforcing the
+// same caps described in the prompt. Returns null on any shape mismatch so
+// the caller can report a clean error instead of serving garbage.
+export function parseGoalsJson(raw: string): Goal[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(stripCodeFence(raw));
+  } catch {
+    return null;
+  }
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !Array.isArray((data as { goals?: unknown }).goals)
+  ) {
+    return null;
+  }
+
+  const goals: Goal[] = [];
+  for (const rawGoal of (data as { goals: unknown[] }).goals.slice(0, 5)) {
+    if (typeof rawGoal !== "object" || rawGoal === null) continue;
+    const title = (rawGoal as { title?: unknown }).title;
+    if (typeof title !== "string" || !title.trim()) continue;
+
+    const rawMilestones = (rawGoal as { milestones?: unknown }).milestones;
+    const milestones: GoalMilestone[] = [];
+    if (Array.isArray(rawMilestones)) {
+      for (const rawMilestone of rawMilestones.slice(0, 6)) {
+        if (typeof rawMilestone !== "object" || rawMilestone === null) continue;
+        const milestoneTitle = (rawMilestone as { title?: unknown }).title;
+        if (typeof milestoneTitle !== "string" || !milestoneTitle.trim()) continue;
+        const targetDate = (rawMilestone as { targetDate?: unknown }).targetDate;
+        milestones.push({
+          id: randomUUID(),
+          title: milestoneTitle.trim().slice(0, 100),
+          targetDate:
+            typeof targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+              && Number.isFinite(Date.parse(targetDate))
+              && new Date(targetDate).toISOString().slice(0, 10) === targetDate
+              ? targetDate
+              : null,
+        });
+      }
+    }
+
+    goals.push({
+      id: randomUUID(),
+      title: title.trim().slice(0, 80),
+      currentStanding: sanitizeGoalTextField((rawGoal as { currentStanding?: unknown }).currentStanding),
+      targetTimeframe: sanitizeGoalTextField((rawGoal as { targetTimeframe?: unknown }).targetTimeframe),
+      milestones,
+    });
+  }
+  return goals;
+}
 
 export type AppDependencies = {
   config: ServerConfig;
@@ -225,12 +336,23 @@ export function createApp({
       throw new HttpError(
         503,
         "ai_not_configured",
-        "Life Planning AI is not configured on this server yet.",
+        "Aven's AI is not configured on this server yet.",
       );
     }
 
+    // Gemini's thinking tokens count toward maxOutputTokens, and "high"
+    // effort needs noticeably more time and budget than the default.
+    const effectiveMaxOutputTokens =
+      validation.thinkingLevel === "high"
+        ? Math.max(config.ai.maxOutputTokens, 8192)
+        : config.ai.maxOutputTokens;
+    const effectiveTimeoutMs =
+      validation.thinkingLevel === "high"
+        ? Math.max(config.ai.timeoutMs, 45000)
+        : config.ai.timeoutMs;
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), config.ai.timeoutMs);
+    const timeout = setTimeout(() => controller.abort(), effectiveTimeoutMs);
     // If the browser goes away (tab closed, request cancelled), stop paying
     // for a completion nobody will read.
     const onClose = () => {
@@ -238,14 +360,22 @@ export function createApp({
     };
     res.on("close", onClose);
 
+    const systemPrompt = SYSTEM_PROMPTS_BY_MODE[validation.mode];
+    const portable = provider.name === "local" && process.env.AVEN_RUN === "portable";
+    const task = (body as { task?: unknown }).task === "compare" ? "compare" : "chat";
+
     try {
       const result = await provider.complete({
+        mode: validation.mode,
+        task,
+        ...(portable && task === "chat" ? { deadlineMs: Date.now() + effectiveTimeoutMs } : {}),
         messages: [
-          { role: "system", content: buildLifePlanningSystemPrompt(new Date(now())) },
+          { role: "system", content: systemPrompt.build(new Date(now())) },
           ...validation.messages,
         ],
-        maxOutputTokens: config.ai.maxOutputTokens,
+        maxOutputTokens: effectiveMaxOutputTokens,
         signal: controller.signal,
+        thinkingLevel: validation.thinkingLevel,
       });
 
       sendJson(
@@ -257,7 +387,14 @@ export function createApp({
           provider: provider.name,
           finishReason: result.finishReason,
         },
-        { ...cors, "X-Aven-Prompt-Version": LIFE_PLANNING_PROMPT_VERSION },
+        {
+          ...cors, "X-Aven-Prompt-Version": systemPrompt.version,
+          ...(portable ? { "X-Aven-Stage1": result.stage1 ? "1" : "0" } : {}),
+          ...(portable && result.stage1 && process.env.AVEN_STAGE1_DEBUG === "1" ? {
+            "X-Aven-Attempts": String(result.stage1.attempts),
+            "X-Aven-Outcome": result.stage1.outcome,
+          } : {}),
+        },
       );
     } catch (error) {
       const mapped = controller.signal.aborted
@@ -273,6 +410,129 @@ export function createApp({
           error instanceof AIProviderError && error.status === 404
             ? ' (check AI_MODEL; run "npm run models")'
             : ""
+        }`,
+      );
+      throw mapped;
+    } finally {
+      clearTimeout(timeout);
+      res.off("close", onClose);
+    }
+  }
+
+  async function handleGoalExtraction(
+    req: IncomingMessage,
+    res: ServerResponse,
+    cors: Record<string, string>,
+  ) {
+    const contentType = req.headers["content-type"] ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      throw new HttpError(
+        415,
+        "unsupported_media_type",
+        "Content-Type must be application/json.",
+      );
+    }
+
+    const limit = limiter.check(clientKey(req, config.trustProxy));
+    if (!limit.allowed) {
+      const retryAfter = String(Math.ceil(limit.retryAfterMs / 1000));
+      sendError(
+        res,
+        429,
+        "rate_limited",
+        "Too many requests. Please wait a moment and try again.",
+        { ...cors, "Retry-After": retryAfter },
+      );
+      return;
+    }
+
+    const rawBody = await readBody(req);
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
+    }
+
+    const validation = validateLifePlanningRequest(body, { requireLastUser: false });
+    if (!validation.ok) {
+      throw new HttpError(400, "invalid_request", validation.error);
+    }
+
+    if (!provider) {
+      throw new HttpError(
+        503,
+        "ai_not_configured",
+        "Life Planning AI is not configured on this server yet.",
+      );
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), config.ai.timeoutMs);
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on("close", onClose);
+
+    // Gemini rejects a forced function call (toolConfig mode "ANY") when the
+    // conversation ends on a model turn ("Requests ending with a model turn
+    // are not supported") — but that's the normal case here: the user clicks
+    // "View Plan" right after Aven's last reply. Append a synthetic trailing
+    // user turn for the provider call only; it's never stored or shown.
+    const lastMessage = validation.messages[validation.messages.length - 1];
+    const providerMessages =
+      lastMessage?.role === "assistant"
+        ? [
+            ...validation.messages,
+            {
+              role: "user" as const,
+              content: "Save the goals and milestones from this conversation now.",
+            },
+          ]
+        : validation.messages;
+
+    try {
+      const result = await provider.complete({
+        mode: "lifePlanning",
+        task: "extract",
+        messages: [
+          { role: "system", content: buildGoalExtractionSystemPrompt(new Date(now())) },
+          ...providerMessages,
+        ],
+        maxOutputTokens: config.ai.maxOutputTokens,
+        signal: controller.signal,
+        tools: [SAVE_GOALS_TOOL],
+        forceTool: "save_goals",
+      });
+
+      // Prefer the forced tool call (Gemini); fall back to free-text
+      // parsing for providers that don't support function calling yet.
+      const goals =
+        result.toolCall?.name === "save_goals"
+          ? parseGoalsJson(JSON.stringify(result.toolCall.arguments))
+          : parseGoalsJson(result.content);
+      if (!goals) {
+        throw new HttpError(
+          502,
+          "ai_provider_error",
+          "Aven couldn't organize that conversation into goals. Please try again.",
+        );
+      }
+
+      sendJson(res, 200, { goals }, {
+        ...cors,
+        "X-Aven-Prompt-Version": GOAL_EXTRACTION_PROMPT_VERSION,
+      });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      const mapped = controller.signal.aborted
+        ? mapProviderError(new AIProviderError("timeout", "aborted"))
+        : mapProviderError(error);
+      logger.error(
+        `[goal-extraction] provider failure: ${
+          error instanceof AIProviderError
+            ? `${error.kind} ${error.status ?? ""}`.trim()
+            : "unexpected"
         }`,
       );
       throw mapped;
@@ -322,6 +582,14 @@ export function createApp({
           throw new HttpError(405, "method_not_allowed", "Use POST.");
         }
         await handleLifePlanning(req, res, cors);
+        return;
+      }
+
+      if (path === GOAL_EXTRACTION_PATH) {
+        if (req.method !== "POST") {
+          throw new HttpError(405, "method_not_allowed", "Use POST.");
+        }
+        await handleGoalExtraction(req, res, cors);
         return;
       }
 

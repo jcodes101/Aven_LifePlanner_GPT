@@ -1,8 +1,10 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { CircleLoader } from "react-spinners";
 import {
   PiFileTextThin,
+  PiGitBranchThin,
+  PiListChecksThin,
   PiMicrophoneThin,
   PiPaperclipThin,
   PiPaperPlaneRightThin,
@@ -27,10 +29,14 @@ export function ChatBox({
   voiceStatus,
   voiceMessage,
   onVoiceToggle,
+  deepThinkingEnabled,
+  onToggleDeepThinking,
   sendDisabled = false,
   error = null,
   notices = [],
   onNewChat,
+  onViewPlan,
+  onWhatIf,
   composerRef,
 }: {
   accent: string;
@@ -47,17 +53,20 @@ export function ChatBox({
   voiceStatus: VoiceStatus;
   voiceMessage: string;
   onVoiceToggle: () => void;
+  deepThinkingEnabled: boolean;
+  onToggleDeepThinking: () => void;
   sendDisabled?: boolean;
   error?: { message: string; onRetry?: () => void } | null;
   notices?: string[];
   onNewChat?: () => void;
+  onViewPlan?: () => void;
+  onWhatIf?: () => void;
   composerRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const ownComposer = useRef<HTMLTextAreaElement>(null);
   const composer = composerRef ?? ownComposer;
   const prefersReducedMotion = useReducedMotion();
-  const [deepThinkingEnabled, setDeepThinkingEnabled] = useState(false);
 
   useEffect(() => {
     const textarea = composer.current;
@@ -277,9 +286,7 @@ export function ChatBox({
           <DeepThinkingButton
             colors={[accent, ...themeColors]}
             enabled={deepThinkingEnabled}
-            onToggle={() =>
-              setDeepThinkingEnabled((current) => !current)
-            }
+            onToggle={onToggleDeepThinking}
           />
 
           <button
@@ -301,6 +308,30 @@ export function ChatBox({
               onClick={onNewChat}
             >
               <PiPlusThin />
+            </button>
+          )}
+
+          {onViewPlan && messages.length > 0 && (
+            <button
+              type="button"
+              className="grid h-10.5 w-10.5 place-items-center rounded-full border border-white/40 bg-white/9 text-[rgba(29,33,45,0.8)] shadow-[inset_0_1px_0_rgba(255,255,255,0.26)]"
+              aria-label="View my plan"
+              title="See your goals as a plan"
+              onClick={onViewPlan}
+            >
+              <PiListChecksThin />
+            </button>
+          )}
+
+          {onWhatIf && messages.length > 0 && (
+            <button
+              type="button"
+              className="grid h-10.5 w-10.5 place-items-center rounded-full border border-white/40 bg-white/9 text-[rgba(29,33,45,0.8)] shadow-[inset_0_1px_0_rgba(255,255,255,0.26)]"
+              aria-label="Compare two paths"
+              title="See how two options compare"
+              onClick={onWhatIf}
+            >
+              <PiGitBranchThin />
             </button>
           )}
 

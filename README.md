@@ -1,133 +1,67 @@
 # Aven
 
-Aven is an AI life planning application concept designed to help people understand where their habits, decisions, and goals may lead over time. Instead of prescribing what someone should do, Aven is built around questions like: “Where am I heading if I continue on my current path?” and “What could change if I adjust one part of my life?”
+[Try Shared Plan on GitHub Pages](https://jcodes101.github.io/Aven_LifePlanner_GPT/) · [Recorded local demo](#recorded-local-demo) · [Portable setup](ml/PORTABLE.md) · [Training results](ml/RESULTS.md) · [Stage 1 checks](docs/STAGE1.md)
 
-## Live Demo
+Aven helps compare commitments, free time and savings. The browser computes plan totals. The portable app adds offline chat in General, Financiality, Life Planning and Wellness. Each mode selects one of four fine-tuned LoRA adapters on the same frozen Qwen3-0.6B base. Adapter training and evaluation are ongoing.
 
-[Click Here](https://jcodes101.github.io/Aven_LifePlanner_GPT/)
+## Browser demo
 
-- Glassmorphism chat interface with the Aven lotus loading animation
-- **Life Planning mode backed by a real LLM** (Google Gemini by default, free tier) through the Aven API server (`server/`), when that server is running and configured
-- **Recent Chats**: conversations are saved in the browser and can be reopened and continued
-- **Settings**: choose light, dark, or system appearance; adjust text size; and reduce motion. Preferences are saved in this browser.
-- Responsive layout and an animated More menu
-- SF Pro font stack and Framer Motion animations
+Open the [interactive preview](https://jcodes101.github.io/Aven_LifePlanner_GPT/) without signing in. The sample week leaves 210 minutes after a 90-minute study session. Try a two-hour shift paying $15 per hour. You have 90 minutes left and need another $20 to meet the savings goal. The four-hour option reaches the goal but runs 30 minutes over budget.
 
-Authentication is simulated, and the General, Financiality, and Wellness modes still return placeholder responses. The GitHub Pages site is static hosting, so Life Planning there shows a "not connected" message until the API server is deployed and `VITE_AVEN_API_URL` is set. Saved chats live only in this browser's storage and are not account-backed. See [docs/LIFE_PLANNING_AI_AND_RECENT_CHATS.md](docs/LIFE_PLANNING_AI_AND_RECENT_CHATS.md) for setup, architecture, and limitations.
+- Edit a task, set its duration and net amount, or add a prerequisite. Enter money in cents and expenses as negative amounts. Blank amounts are unknown.
+- Apply a shift, undo the change, export the plan as JSON or clear it to start fresh.
+- Changes stay in this browser. They do not sync between devices. Use fictional information on a shared computer.
 
-## Built With
+GitHub Pages serves static files. When the public API URL is empty, the site opens the planner directly and makes no chat requests. The Python worker runs only on the local computer with the portable installation.
 
-- React 19 and TypeScript
-- Vite 8
-- Tailwind CSS 4 with the Vite plugin
-- Framer Motion
-- React Icons
-- HTML and CSS
+## Recorded local demo
 
-## Design
+The recording is pending. To follow the same steps with a portable installation, open [Aven locally](http://127.0.0.1:5174/) and use a fictional profile.
 
-Aven uses glassmorphism, soft atmospheric radial gradients, a minimal interface, SF Pro typography, and subtle motion to keep attention on the AI-focused interaction. The intended feel is calm, futuristic, personal, and premium while remaining responsive across screen sizes.
+1. In Financiality, compare $15 for five pens with $16 for eight. Check the app's unit prices separately from the model explanation.
+2. In Life Planning, ask for a 45-minute study plan. Change the limit to 15 minutes in the same chat and check the total.
+3. Open **Shared plan** and **Model information** to see the last adapter. Use the [Stage 1 guide](docs/STAGE1.md) to compare the same prompt with verification off and on.
 
-## Future Vision
+To publish a recording, add a public, reviewed clip as `public/demo.mp4` or set `DEMO_VIDEO_URL` in `src/config/runtime.ts` to its hosted URL. Replace this paragraph and the pending notice with a link to the published video. The next build points the preview button directly to it.
 
-Future versions could grow into a more complete AI life planning system. Ideas under consideration include personalized life profiles, deeper financial planning, wellness habit analysis, career planning, goal tracking, scenario simulation, “What If?” comparisons, long-term trajectory visualization, personalized AI conversations, Google authentication, persistent accounts, and database-backed profiles. These are future concepts, not claims about the current MVP.
+## Local setup
 
-## Senior Project
-
-Aven is being developed as part of a Senior Project I / Senior Project II process. The current work establishes the product concept, UI/UX system, interaction model, and frontend foundation for later development.
-
-## Getting Started
-
-### Clone the repository
+Start from `main`. The [dec30 branch](https://github.com/jcodes101/Aven_LifePlanner_GPT/tree/dec30) preserves the December 30 study snapshot at [`4c7daee`](https://github.com/jcodes101/Aven_LifePlanner_GPT/commit/4c7daeed1a2ce3a4f1b034b79cac948047e22e05).
 
 ```bash
-git clone https://github.com/jcodes101/Aven_LifePlanner_GPT.git
-```
-
-### Navigate into the project
-
-```bash
+git clone --branch main https://github.com/jcodes101/Aven_LifePlanner_GPT.git
 cd Aven_LifePlanner_GPT
+npm ci
 ```
 
-### Install dependencies
+### Portable chat on Windows
 
-```bash
-npm install
+Use Node.js 22.12 or later in the 22.x line, Python 3.11 and the private adapter archive supplied separately by the team. Keep the archive outside the checkout. First setup downloads the pinned base model and dependencies. Later sessions can run offline.
+
+```powershell
+.\Setup-Aven.cmd --archive "..\Aven-Adapters-Dec29-v1.zip"
+node local.mjs --portable
 ```
 
-### Start the development server
+Open [the local app](http://127.0.0.1:5174/). The Node API listens on loopback port 8788 and the authenticated Python worker on port 18796. Do not expose those ports. Settings, Recent Chats and Shared Plan use browser storage. Sign-in is simulated. See [portable setup and model checks](ml/PORTABLE.md) for details.
+
+The [training report](ml/RESULTS.md) measures reference-token loss. The [Stage 1 comparison](docs/STAGE1.md) holds the adapters fixed and changes application checks, calculations and retry behavior. These are separate evaluations.
+
+### Develop and test
 
 ```bash
 npm run dev
-```
-
-### (Optional) Start the Aven API server for Life Planning AI
-
-```bash
-cp .env.example .env   # set GEMINI_API_KEY (free: https://aistudio.google.com/apikey), server-side only
-npm run models         # see which Gemini models your key can use; set AI_MODEL
-npm run dev:server     # http://localhost:8787, proxied by Vite at /api
-```
-
-Without a key, the app still runs and Life Planning explains that the AI isn't configured.
-
-### Run the tests
-
-```bash
-npm test -- --runInBand
-npm run test:coverage
-```
-
-### Create a production build
-
-```bash
+npm test
 npm run build
-```
-
-### Preview the production build
-
-```bash
 npm run preview
 ```
 
+Development uses Vite's local API proxy. For a browser-only preview, build with an empty `VITE_AVEN_API_URL` and run `npm run preview`. To use an optional hosted provider, see [server configuration](docs/LIFE_PLANNING_AI_AND_RECENT_CHATS.md#local-development). Keep keys on the server.
+
 ## Deployment
 
-The application is deployed to GitHub Pages with GitHub Actions. A push to `main` builds the Vite application and deploys the generated `dist` artifact. The Life Planning API server must be hosted separately; set the `VITE_AVEN_API_URL` repository variable to its URL (see the docs linked above). The published site is [https://jcodes101.github.io/Aven_LifePlanner_GPT/](https://jcodes101.github.io/Aven_LifePlanner_GPT/).
-
-## Status
-
-Active development. Aven is an evolving MVP/frontend prototype; additional AI and backend functionality is planned.
+[Deploy to GitHub Pages](.github/workflows/deploy.yml) runs on pushes to `main` and manual dispatch. It installs locked dependencies, runs `npm run build` and publishes only `dist`. In Actions, Vite uses `/Aven_LifePlanner_GPT/` as its base. Keep the repository variable `VITE_AVEN_API_URL` empty for the browser demo. A configured public API URL enables the chat interface instead. Never put credentials in a Vite variable or in `public/`.
 
 ## License
 
-This project currently does not include a formal open-source license.
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from "eslint-plugin-react-x";
-import reactDom from "eslint-plugin-react-dom";
-
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs["recommended-typescript"],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
-```
+This project does not include an open-source license.

@@ -26,7 +26,13 @@ type GeminiResponse = {
   promptFeedback?: { blockReason?: unknown };
   candidates?: Array<{
     finishReason?: unknown;
-    content?: { parts?: Array<{ text?: unknown; thought?: unknown }> };
+    content?: {
+      parts?: Array<{
+        text?: unknown;
+        thought?: unknown;
+        functionCall?: { name?: unknown; args?: unknown };
+      }>;
+    };
   }>;
 };
 
@@ -84,7 +90,13 @@ export function createGeminiProvider({
       messages,
       maxOutputTokens,
       signal,
+      thinkingLevel: requestThinkingLevel,
+      responseFormat,
+      tools,
+      forceTool,
     }: CompletionRequest): Promise<CompletionResult> {
+      const effectiveThinkingLevel =
+        requestThinkingLevel !== undefined ? requestThinkingLevel : thinkingLevel;
       const post = (withThinking: boolean) =>
         fetchImpl(endpoint, {
           method: "POST",
@@ -97,8 +109,19 @@ export function createGeminiProvider({
             ...toGeminiRequest(messages),
             generationConfig: {
               maxOutputTokens,
-              ...(withThinking ? { thinkingConfig: { thinkingLevel } } : {}),
+              ...(withThinking ? { thinkingConfig: { thinkingLevel: effectiveThinkingLevel } } : {}),
+              ...(responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
             },
+            ...(tools && tools.length > 0
+              ? { tools: [{ functionDeclarations: tools }] }
+              : {}),
+            ...(forceTool
+              ? {
+                  toolConfig: {
+                    functionCallingConfig: { mode: "ANY", allowedFunctionNames: [forceTool] },
+                  },
+                }
+              : {}),
           }),
           signal,
         });
@@ -118,7 +141,7 @@ export function createGeminiProvider({
       let response: Response;
       let reason = "";
       try {
-        const withThinking = Boolean(thinkingLevel) && thinkingSupported;
+        const withThinking = Boolean(effectiveThinkingLevel) && thinkingSupported;
         response = await post(withThinking);
         if (!response.ok) reason = await readReason(response);
         // Some models reject thinking settings. Drop them once and remember,
@@ -195,14 +218,19 @@ export function createGeminiProvider({
         typeof candidate?.finishReason === "string"
           ? candidate.finishReason
           : null;
+      const parts = candidate?.content?.parts ?? [];
       // Skip any "thought" parts; only the visible answer goes to the user.
-      const text = (candidate?.content?.parts ?? [])
+      const text = parts
         .filter((part) => part.thought !== true && typeof part.text === "string")
         .map((part) => part.text as string)
         .join("")
         .trim();
+      const functionCallPart = parts.find(
+        (part): part is { functionCall: { name: string; args: unknown } } =>
+          typeof part.functionCall?.name === "string",
+      );
 
-      if (!text) {
+      if (!text && !functionCallPart) {
         if (finishReason && BLOCKED_FINISH_REASONS.has(finishReason)) {
           throw new AIProviderError("blocked", "The response was blocked.");
         }
@@ -218,6 +246,14 @@ export function createGeminiProvider({
         content: text,
         model: typeof data.modelVersion === "string" ? data.modelVersion : model,
         finishReason,
+        ...(functionCallPart
+          ? {
+              toolCall: {
+                name: functionCallPart.functionCall.name,
+                arguments: functionCallPart.functionCall.args,
+              },
+            }
+          : {}),
       };
     },
   };

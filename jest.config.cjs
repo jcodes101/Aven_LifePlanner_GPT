@@ -7,6 +7,7 @@ module.exports = {
   },
   // import.meta.env only exists inside Vite, so tests use a stand-in.
   moduleNameMapper: {
+    "\\.css$": "<rootDir>/tests/mocks/style.cjs",
     "^.+/config/runtime$": "<rootDir>/tests/mocks/runtime.ts",
   },
   collectCoverageFrom: [

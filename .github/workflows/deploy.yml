@@ -34,9 +34,8 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          # Public URL of the separately hosted Aven API (a repository
-          # variable, not a secret). Empty means Life Planning shows a
-          # "not connected" message instead of calling an API.
+          # Empty selects the signed-out, browser-only Shared Plan preview.
+          # Set only for a separately hosted API. Never expose worker credentials.
           VITE_AVEN_API_URL: ${{ vars.VITE_AVEN_API_URL }}
 
       - name: Upload Pages artifact

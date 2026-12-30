@@ -7,7 +7,7 @@ const config = loadConfig();
 const apiKey = config.ai.gemini.apiKey;
 
 if (!apiKey) {
-  console.error("GEMINI_API_KEY is not set. Add it to .env first (see .env.example).");
+  console.error("GEMINI_API_KEY is not set. Add it to .env first.");
   process.exit(1);
 }
 

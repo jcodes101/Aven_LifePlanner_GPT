@@ -4,3 +4,5 @@ export const runtimeConfig = {
   apiBaseUrl: "https://api.aven.test",
   isDevelopment: false,
 };
+
+export const demoVideoUrl = "";

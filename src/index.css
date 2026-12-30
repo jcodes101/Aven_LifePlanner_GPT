@@ -160,3 +160,9 @@ svg {
     background-color: rgba(35, 32, 48, 0.88);
   }
 }
+
+/* The Shared Plan drawer keeps its light background in both chat themes. */
+.app-shell[data-appearance] .shared-drawer,
+.app-shell[data-appearance] .shared-drawer * {
+  color: #1e293b;
+}

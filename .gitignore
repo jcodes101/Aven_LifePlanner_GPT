@@ -11,8 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
-.env
-.env.*
+.env*
 
 # Editor directories and files
 .vscode/*
@@ -24,6 +23,26 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-!.env.example
 server-dist
 coverage
+.superpowers/
+
+/ml/private/
+Aven-Adapters-*.zip
+/ml/.venv/
+__pycache__/
+/Aven_Codex_Prompt.md
+
+# Local study, model state and submission materials
+/submission/
+Aven_IEEE_Team_Brief.pdf
+Aven_Team_Study_Guide.pdf
+Aven-Stage1-Study/
+optimizer.*
+optimizer_*
+training_logs/
+training-logs/
+trainer_state.json
+*.safetensors
+/ml/checkpoints/
+/ml/datasets/
