@@ -361,11 +361,14 @@ export function createApp({
     res.on("close", onClose);
 
     const systemPrompt = SYSTEM_PROMPTS_BY_MODE[validation.mode];
+    const portable = provider.name === "local" && process.env.AVEN_RUN === "portable";
+    const task = (body as { task?: unknown }).task === "compare" ? "compare" : "chat";
 
     try {
       const result = await provider.complete({
         mode: validation.mode,
-        task: (body as {task?:unknown}).task === "compare" ? "compare" : "chat",
+        task,
+        ...(portable && task === "chat" ? { deadlineMs: Date.now() + effectiveTimeoutMs } : {}),
         messages: [
           { role: "system", content: systemPrompt.build(new Date(now())) },
           ...validation.messages,
@@ -384,7 +387,14 @@ export function createApp({
           provider: provider.name,
           finishReason: result.finishReason,
         },
-        { ...cors, "X-Aven-Prompt-Version": systemPrompt.version },
+        {
+          ...cors, "X-Aven-Prompt-Version": systemPrompt.version,
+          ...(portable ? { "X-Aven-Stage1": result.stage1 ? "1" : "0" } : {}),
+          ...(portable && result.stage1 && process.env.AVEN_STAGE1_DEBUG === "1" ? {
+            "X-Aven-Attempts": String(result.stage1.attempts),
+            "X-Aven-Outcome": result.stage1.outcome,
+          } : {}),
+        },
       );
     } catch (error) {
       const mapped = controller.signal.aborted

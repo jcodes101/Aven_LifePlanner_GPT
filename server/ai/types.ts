@@ -22,6 +22,7 @@ export type CompletionRequest = {
   messages: ProviderMessage[];
   maxOutputTokens: number;
   signal: AbortSignal;
+  deadlineMs?: number; // absolute server deadline for optional local repair
   // Per-request override of the server's configured default (Gemini only).
   // undefined keeps the default; null explicitly disables thinking.
   thinkingLevel?: string | null;
@@ -40,6 +41,8 @@ export type CompletionResult = {
   content: string;
   model: string;
   finishReason: string | null;
+  // Internal only. The HTTP body is unchanged.
+  stage1?: { attempts: number; outcome: "first" | "repaired" | "app-only" };
   // Present when the provider executed a forced/offered function call
   // instead of (or alongside) returning text.
   toolCall?: { name: string; arguments: unknown };

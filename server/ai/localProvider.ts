@@ -1,3 +1,4 @@
+import { portableChat } from "./stage1.ts";
 import { unitCosts } from "./unitCosts.ts";
 import { AIProviderError, type AIProvider } from "./types.ts";
 
@@ -7,8 +8,11 @@ export function localProvider(token:string):AIProvider {
   const workerPort = process.env.AVEN_RUN === "portable" ? 18796 : 18794;
   return {
     name:"local",
-    async complete({mode,task,messages,signal,maxOutputTokens,thinkingLevel}) {
+    async complete({mode,task,messages,signal,maxOutputTokens,thinkingLevel,deadlineMs}) {
       if (!mode || !task) throw new AIProviderError("bad_response","Missing local request parameters");
+      if (workerPort === 18796 && task === "chat" && process.env.AVEN_STAGE1 !== "0") {
+        return portableChat(token, mode, { messages, signal, maxOutputTokens, thinkingLevel, deadlineMs });
+      }
       const costs=mode==="financiality"?unitCosts(messages.at(-1)?.content??""):null;
       const turns=messages.filter(m=>m.role!=="system");
       if (costs) turns.push({role:"user",content:"Verified calculation below. Only explain the general trade-off of buying in bulk in one sentence. Do not repeat numbers or rank the options.\n"+costs});
