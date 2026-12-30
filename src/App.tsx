@@ -1,3 +1,4 @@
+import { StaticPreview } from "./components/StaticPreview";
 import { SharedPlan } from "./components/chat/SharedPlan";
 import {
   AnimatePresence,
@@ -28,6 +29,7 @@ import { createLocalConversationStore } from "./services/conversationStore";
 import { createLocalGoalStore } from "./services/goalStore";
 import {
   LifePlanningApiError,
+  resolveEndpoint,
   buildApiMessages,
   sendLifePlanningMessage,
 } from "./services/lifePlanningApi";
@@ -405,6 +407,10 @@ function AvenHome({
 }
 
 function App() {
+  return resolveEndpoint() === null ? <StaticPreview /> : <ChatApp />;
+}
+
+function ChatApp() {
   const [lastModel,setLastModel]=useState("");
   const prefersReducedMotion = useReducedMotion();
   const tabVisible = useTabVisible();

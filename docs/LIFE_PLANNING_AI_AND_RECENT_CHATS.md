@@ -1,9 +1,6 @@
 # Life Planning AI and Recent Chats
 
-Owner: Jarman Perry. Branch: `feature/jarman-life-planning-chats`.
-
-This document covers the two features added in this branch: the real
-LLM-backed **Life Planning** mode and the **Recent Chats** system.
+This guide covers the optional hosted API and browser chat history. For local Qwen3-0.6B chat in all four modes, use the [portable setup](../ml/PORTABLE.md) and [Stage 1 guide](STAGE1.md).
 
 ## Architecture at a glance
 
@@ -16,7 +13,7 @@ Browser (React, GitHub Pages or `npm run dev`)
 Aven API server (Node, `server/`)                            
   app.ts  ── validation ── rate limit ── CORS allowlist      
      │                                                       
-     └─ AIProvider interface ─┬─ geminiProvider.ts ──► Google Gemini generateContent (default)
+     └─ AIProvider interface ─┬─ geminiProvider.ts ──► Google Gemini generateContent (optional)
                                └─ openaiProvider.ts ──► OpenAI Chat Completions (optional)
           (system prompt from prompts/lifePlanning.ts is added here)
 ```
@@ -32,44 +29,34 @@ Aven API server (Node, `server/`)
 | Recent Chats dialog | `src/components/chat/RecentChatsModal.tsx` |
 | HTTP server, routes, security controls | `server/app.ts` |
 | Request validation | `server/validation.ts` |
-| Provider abstraction, Gemini (default) and OpenAI implementations | `server/ai/` |
+| Provider abstraction, local, Gemini and OpenAI implementations | `server/ai/` |
 | List models your key can use (`npm run models`) | `server/listModels.ts` |
 | Life Planning system prompt | `server/prompts/lifePlanning.ts` |
-| Env configuration | `server/config.ts`, `.env.example` |
+| Env configuration | `server/config.ts`, local `.env` |
 
 ## Local development
 
-Requires Node.js 22.9 or newer.
+For the optional Gemini provider, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in a local, ignored `.env` file. Choose a model from `npm run models` and set `AI_MODEL`. Keep the key out of browser code.
 
 ```bash
-npm install
-
-# Terminal 1: the Aven API server (compiles server/ to server-dist/ and runs it)
-cp .env.example .env        # then set GEMINI_API_KEY (free at aistudio.google.com/apikey)
-npm run models              # lists the models your key can use; set AI_MODEL to one
+npm ci
+npm run models
 npm run dev:server          # http://localhost:8787
-
-# Terminal 2: the React app
-npm run dev                 # http://localhost:5173 (proxies /api to :8787)
+# In a second terminal
+npm run dev                 # http://localhost:5173
 ```
 
-- **Without an API key** everything still runs. The server starts, logs
-  `Life Planning AI is NOT configured`, and Life Planning shows the message
-  "Life Planning AI isn't set up on the server yet, so no reply was generated."
-  with a Retry button. Nothing pretends to be a model reply.
-- **Without the API server running** Life Planning shows a connection error.
-  The other modes (General, Financiality, Wellness) keep their existing
-  placeholder replies and do not need the server.
+All four chat modes use the API. Without a provider, chat cannot generate answers. A production build with an empty API URL opens the interactive Shared Plan preview.
 
 ### Environment variables (server only)
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `AI_PROVIDER` | no | `gemini` | `gemini` or `openai`. |
+| `AI_PROVIDER` | no | `local` | `local`, `gemini` or `openai`. |
 | `GEMINI_API_KEY` | yes, for Gemini | none | Secret key from https://aistudio.google.com/apikey. Server-side only. |
-| `AI_MODEL` | yes | none (`.env.example` suggests `gemini-flash-lite-latest`) | Model ID. Run `npm run models` to see what your key can use. |
+| `AI_MODEL` | yes | none | Model ID. Run `npm run models` to see what your key can use. |
 | `AI_FALLBACK_MODELS` | no | none | Comma-separated models tried in order when one is busy (503/429). |
-| `AI_THINKING_LEVEL` | no | model default | Gemini 3+ thinking effort: `minimal`, `low`, `medium`, `high`. `.env.example` uses `low` for quick replies. |
+| `AI_THINKING_LEVEL` | no | model default | Gemini 3+ thinking effort: `minimal`, `low`, `medium`, `high`. |
 | `GEMINI_BASE_URL` | no | `https://generativelanguage.googleapis.com/v1beta` | Override for proxies/testing. |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | only for `openai` | none / `https://api.openai.com/v1` | OpenAI or any OpenAI-compatible endpoint. |
 | `PORT` | no | `8787` | API port. The Vite proxy reads it too. |
@@ -156,21 +143,9 @@ Uses the same error codes as the chat endpoint
 (400/403/413/415/422/429/503/504/502). If the model's reply isn't valid JSON
 (or doesn't match the expected shape), it returns `502 ai_provider_error`.
 
-## AI provider: Gemini (free tier)
+## Optional Gemini provider
 
-Gemini is the default provider because Google AI Studio offers a free tier.
-As of November 2026, Google's pricing page lists these text models as
-free-tier eligible: `gemini-3.8-flash` (recommended for general chat),
-`gemini-4-hydrogen`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, and
-`gemini-3.1-flash-lite`. `gemini-2.5-*` models are deprecated and being routed
-to newer ones by December 1, 2026. Model lists change, so run
-`npm run models` with your key to see what is actually available, and check
-https://aistudio.google.com/rate-limit for your free-tier limits.
-
-**Privacy note:** on the free tier, Google states content may be used to
-improve its products (paid tier: no). Life-planning chats can be personal, so
-tell testers not to enter sensitive information, or enable billing before any
-real users.
+Model availability depends on the configured key. Check available models with `npm run models`. Hosted providers receive the text of the conversation. Use fictional examples for demonstrations.
 
 The integration uses Gemini's `generateContent` REST endpoint, which is
 stateless (we send the conversation each turn) and does not store chats on
@@ -179,19 +154,6 @@ sent in the `x-goog-api-key` header, never in the URL. Thought parts are
 stripped from replies. Gemini-specific outcomes (invalid key returned as 400,
 quota 429, unknown model 404, safety blocks, thinking that uses the whole
 token budget) are mapped to the API error codes below.
-
-**Tested with a real key on 2026-11-23.** `npm run models` listed 49
-models for the key. The larger free-tier models were overloaded at the time:
-`gemini-3.8-flash`, `gemini-3.5-flash`, and `gemini-3.6-flash` did not answer
-within 25 to 35 seconds, and `gemini-flash-latest` and `gemini-3.1-flash-lite`
-returned HTTP 503 "high demand". `gemini-flash-lite-latest` (which resolved to
-`gemini-3.5-flash-lite`) answered a full multi-turn Life Planning request
-through the Aven server in about 3 seconds. That is why `.env.example` now
-defaults to it with `AI_FALLBACK_MODELS`: when a model is busy (503 or 429),
-the server tries the next one; other errors are reported right away. Busy
-errors show users "Aven is busy" rather than a generic failure. The system
-prompt also includes today's date, because without it the model got
-graduation timelines wrong.
 
 Two safeguards for real keys: on startup the server checks that `AI_MODEL`
 is in the key's model list and logs a warning if not (it never blocks
@@ -264,18 +226,14 @@ On the client:
 
 ## Deployment
 
-GitHub Pages only hosts static files, so **the deployed site cannot run the
-API server**. Until a backend is deployed and configured, Life Planning on
-https://jcodes101.github.io/Aven_LifePlanner_GPT/ will say the AI isn't
-connected. Recent Chats works there today because it runs entirely in the
-browser.
+The [GitHub Pages site](https://jcodes101.github.io/Aven_LifePlanner_GPT/) serves an interactive Shared Plan when the API URL is empty. It cannot host Node or the Python worker. A separate API is optional.
 
 To enable real AI in production:
 
 1. Deploy the API server to a Node host (Render, Railway, Fly.io, a VPS, etc.):
    - Build command: `npm ci && npm run build:server`
    - Start command: `npm run start:server`
-   - Environment: `GEMINI_API_KEY`, `AI_MODEL`, `AI_THINKING_LEVEL=low`,
+   - Environment: `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_MODEL`, `AI_THINKING_LEVEL=low`,
      `ALLOWED_ORIGINS=https://jcodes101.github.io`, `TRUST_PROXY=true`.
      Most hosts set `PORT` automatically.
 2. Check `https://<your-api-host>/api/health` returns `"aiConfigured": true`.

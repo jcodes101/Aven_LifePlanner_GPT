@@ -184,12 +184,13 @@ describe("Life Planning AI chat", () => {
     runtimeConfig.apiBaseUrl = "";
     const fetchMock = jest.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    await enterLifePlanning();
-    send("Plan my year");
+    render(<App />);
+    expect(screen.queryByLabelText("Message Aven")).toBeNull();
+    fireEvent.click(screen.getByText("Apply A"));
     await flush();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("isn't connected in this version");
+    expect(screen.getByRole("status")).toHaveTextContent("90 min left · Gap $20.00");
   });
 
   test("hides Retry for requests that cannot succeed by retrying", async () => {

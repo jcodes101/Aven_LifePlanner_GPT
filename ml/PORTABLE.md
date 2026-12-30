@@ -1,13 +1,13 @@
 # Run and evaluate the four December 29 adapters
 
-This is an opt-in Windows CPU setup for the 14,000-pair release on `dec30`. It loads a frozen Qwen3-0.6B model and selects one of four LoRA adapters per request. It does not launch training, require Gemini, read example records or restore optimizer state. The existing pilot launcher and the training workflow remain available.
+This is an opt-in Windows CPU setup for the 14,000-pair release on `main` (study snapshot `dec30` at `4c7daee`). It loads a frozen Qwen3-0.6B model and selects one of four LoRA adapters per request. It does not launch training, require Gemini, read example records or restore optimizer state. The existing pilot launcher and the training workflow remain available.
 
 ## Set up a clean checkout
 
 Use Python 3.11 with the Windows Python launcher and Node 22.9 or later with npm. Use an ordinary writable project folder. Keep the ZIP outside the web project, next to the checkout, or pass its full path. This release requires the private ZIP from the project owner. The public repository alone cannot reproduce its trained behavior.
 
 ```powershell
-git clone --branch dec30 --single-branch https://github.com/jcodes101/Aven_LifePlanner_GPT.git
+git clone --branch main --single-branch https://github.com/jcodes101/Aven_LifePlanner_GPT.git
 Set-Location Aven_LifePlanner_GPT
 .\Setup-Aven.cmd --archive "..\Aven-Adapters-Dec29-v1.zip"
 node local.mjs --portable
