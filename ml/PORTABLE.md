@@ -4,7 +4,7 @@ This is an opt-in Windows CPU setup for the 14,000-pair release on `main` (study
 
 ## Set up a clean checkout
 
-Use Python 3.11 with the Windows Python launcher and Node 22.9 or later with npm. Use an ordinary writable project folder. Keep the ZIP outside the web project, next to the checkout, or pass its full path. This release requires the private ZIP from the project owner. The public repository alone cannot reproduce its trained behavior.
+Use Python 3.11 with the Windows Python launcher and Node 22.9 or later with npm. Use an ordinary writable project folder. Keep the ZIP outside the web project, next to the checkout, or pass its full path. This release requires the private ZIP from the project owner. The browser uses public GGUF conversions of these four adapters with a quantized base. The Python installer still requires the original archive.
 
 ```powershell
 git clone --branch main --single-branch https://github.com/jcodes101/Aven_LifePlanner_GPT.git

@@ -4,15 +4,23 @@
 
 Aven helps compare commitments, free time and savings. The browser computes plan totals. The portable app adds offline chat in General, Financiality, Life Planning and Wellness. Each mode selects one of four fine-tuned LoRA adapters on the same frozen Qwen3-0.6B base. Adapter training and evaluation are ongoing.
 
-## Browser demo
+## Browser chat and Shared Plan
 
-Open the [interactive preview](https://jcodes101.github.io/Aven_LifePlanner_GPT/) without signing in. The sample week leaves 210 minutes after a 90-minute study session. Try a two-hour shift paying $15 per hour. You have 90 minutes left and need another $20 to meet the savings goal. The four-hour option reaches the goal but runs 30 minutes over budget.
+Open the [browser app](https://jcodes101.github.io/Aven_LifePlanner_GPT/) without signing in. The sample week leaves 210 minutes after a 90-minute study session. Try a two-hour shift paying $15 per hour. You have 90 minutes left and need another $20 to meet the savings goal. The four-hour option reaches the goal but runs 30 minutes over budget.
 
 - Edit a task, set its duration and net amount, or add a prerequisite. Enter money in cents and expenses as negative amounts. Blank amounts are unknown.
 - Apply a shift, undo the change, export the plan as JSON or clear it to start fresh.
 - Changes stay in this browser. They do not sync between devices. Use fictional information on a shared computer.
 
-GitHub Pages serves static files. When the public API URL is empty, the site opens the planner directly and makes no chat requests. The Python worker runs only on the local computer with the portable installation.
+Choose **Load on-device AI** to download [Qwen3-0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a) from Hugging Face and four public Aven adapters from Pages. The first load transfers about 650 MB. Browser storage limits and eviction may require another download. The planner works without loading AI.
+
+When the API URL is empty, the production build runs inference in a WebAssembly worker on the CPU using [wllama](https://github.com/ngxson/wllama). Use a recent desktop browser with sufficient memory. Chat messages remain in memory in the tab. Switching modes or refreshing clears them. Each reply uses the previous exchange and the new message. The browser does not pass planner entries to chat or run the Python Stage 1 checks. Experimental answers can be irrelevant or incorrect.
+
+### Browser model provenance
+
+Only the four Dec 29 inference adapters are released as GGUF. The archive, original training files, evaluation data and checkpoints remain private. The files in public/models contain the original float32 LoRA matrices for the query and value projections of layers 22–27, rank 8 and alpha 16. To reproduce with Python, numpy and gguf 0.19.0, run `python ml/browser_export.py PATH_TO_INSTALLED_ADAPTERS` against the installed portable adapters. The exporter checks the release hashes before conversion. The base model is separate and uses the [Qwen Apache 2.0 license](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/LICENSE).
+
+Training sources include Stack Exchange contributors (revision-specific CC BY-SA), Databricks Dolly (CC BY-SA 3.0), OpenAssistant (Apache 2.0) and OpenAI grade-school math (MIT). See [initial training sources](ml/TRAINING.md#sources-and-transformations) and [specialist sources](ml/SPECIALISTS.md#sources-and-limits) for attribution, transformations and limitations.
 
 ## Recorded local demo
 

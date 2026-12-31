@@ -94,3 +94,23 @@
   .preview aside { flex-direction: column; align-items: flex-start; gap: 10px; }
   .plan-actions button:last-child { margin-left: 0; }
 }
+
+.browser-chat {
+  margin-top: 24px;
+  background: white;
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 32px);
+  overflow-wrap: anywhere;
+}
+.browser-chat select, .browser-chat textarea, .browser-chat button {
+  border: 1px solid #d7d6e5;
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin: 12px 10px 0 0;
+  max-width: 100%;
+}
+.browser-chat button { background: #5540ae; color: white; cursor: pointer; }
+.browser-chat button:disabled { opacity: .55; }
+.browser-chat textarea { display: block; width: 100%; }
+.browser-chat div { white-space: pre-wrap; padding: 12px; border-radius: 12px; margin-top: 12px; background: #f6f5ff; }
+.browser-chat span { margin-right: 12px; }
